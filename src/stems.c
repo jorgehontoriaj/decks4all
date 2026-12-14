@@ -27,6 +27,9 @@
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
+#if defined(__vita__)
+#  include <malloc.h>
+#endif
 
 const char *STEM_SHORT[NSTEMS] = { "VOC", "DRM", "BAS", "INS" };
 const char *STEM_LONG[NSTEMS]  = { "vocals", "drums", "bass", "other" };
@@ -132,6 +135,12 @@ long mem_available_mb(void) {
     while (fgets(line, sizeof line, f)) if (sscanf(line, "MemAvailable: %ld kB", &kb) == 1) break;
     fclose(f);
     return kb < 0 ? -1 : kb / 1024;
+#elif defined(__vita__)
+    extern unsigned int _newlib_heap_size_user;
+    struct mallinfo mi = mallinfo();
+    long long used = (long long)mi.uordblks;
+    long long avail = ((long long)_newlib_heap_size_user - used) >> 20;
+    return avail < 0 ? 0 : (long)avail;
 #else
     return -1;
 #endif

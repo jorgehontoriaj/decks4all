@@ -1,8 +1,8 @@
 /* decks4all -- Copyright (C) 2026 Kim Schultz (@kimschultz.jpg, kimschultz.com.br)
  * SPDX-License-Identifier: GPL-3.0-or-later -- see LICENSE */
 /* Platform layer: everything that differs between Linux handhelds, Linux
- * desktops, Windows and macOS lives here, so the rest of the code is plain C
- * plus SDL2.
+ * desktops, Windows, macOS and PS Vita lives here, so the rest of the code is
+ * plain C plus SDL2.
  *
  *   folders        plat_mkdir, plat_replace_file, plat_data_dir, plat_music_dir
  *   threads        plat_lower_thread (background analysis / library scan)
@@ -11,6 +11,7 @@
  *                    Linux   ALSA raw-MIDI device files (/dev/snd/midiC*D*)
  *                    Windows WinMM (midiIn*), bytes queued from its callback
  *                    macOS   CoreMIDI, every source connected to one port
+ *                    Vita    raw MIDI bytes from an external UDP/Wi-Fi bridge
  *
  * MIDI backends only deliver raw MIDI bytes; parsing, learning and actions
  * are in mapping.c. To add a platform, implement the four plat_midi_*
@@ -36,6 +37,13 @@
 #    include <CoreMIDI/CoreMIDI.h>
 #  endif
 #  include <unistd.h>
+#elif defined(__vita__)
+#  include <unistd.h>
+#  include <psp2/io/dirent.h>
+#  include <psp2/io/stat.h>
+#  include <psp2/net/net.h>
+#  include <psp2/net/netctl.h>
+#  include <psp2/sysmodule.h>
 #else
 #  include <fcntl.h>
 #  include <glob.h>
@@ -50,13 +58,19 @@ int plat_desktop(void) {
      * started any other way we behave like a desktop app. OD2_DESKTOP=0/1 forces it. */
     const char *f = getenv("OD2_DESKTOP");
     if (f && *f) return atoi(f) != 0;
+#if defined(__vita__)
+    return 0;
+#else
     return getenv("OD2_DATA") == NULL;
+#endif
 }
 
 /* ---- folders -------------------------------------------------------------------- */
 int plat_mkdir(const char *path) {
 #if defined(_WIN32)
     return _mkdir(path);
+#elif defined(__vita__)
+    return sceIoMkdir(path, 0777);
 #else
     return mkdir(path, 0755);
 #endif
@@ -67,6 +81,12 @@ int plat_replace_file(const char *tmp, const char *dst) {
     /* rename() refuses to overwrite on Windows */
     if (MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return 0;
     remove(tmp); return -1;
+#elif defined(__vita__)
+    /* sceIoRename fails when the destination file already exists */
+    if (rename(tmp, dst) == 0) return 0;
+    remove(dst);
+    if (rename(tmp, dst) == 0) return 0;
+    remove(tmp); return -1;
 #else
     if (rename(tmp, dst) == 0) return 0;
     unlink(tmp); return -1;
@@ -74,6 +94,9 @@ int plat_replace_file(const char *tmp, const char *dst) {
 }
 
 void plat_data_dir(char *out, size_t n) {
+#if defined(__vita__)
+    snprintf(out, n, "ux0:data/decks4all");
+#else
     /* desktop: the per-user app folder
      *   Windows  %APPDATA%\decks4all
      *   macOS    ~/Library/Application Support/decks4all
@@ -96,10 +119,13 @@ void plat_data_dir(char *out, size_t n) {
         snprintf(b, sizeof b, "%s/%s", out, keep[i]);
         if (stat(a, &st) == 0 && stat(b, &st) != 0) rename(a, b);
     }
+#endif
 }
 
 void plat_music_dir(char *out, size_t n) {
-#if defined(_WIN32)
+#if defined(__vita__)
+    snprintf(out, n, "ux0:/music");
+#elif defined(_WIN32)
     const char *h = getenv("USERPROFILE");
     snprintf(out, n, "%s\\Music", h && *h ? h : ".");
 #else
@@ -114,12 +140,28 @@ int plat_drives(char (*out)[8], int max) {
     DWORD m = GetLogicalDrives(); int n = 0;
     for (int i = 0; i < 26 && n < max; i++) if (m & (1u << i)) snprintf(out[n++], 8, "%c:/", 'A' + i);
     return n;
+#elif defined(__vita__)
+    static const char *const devs[] = { "ux0:", "uma0:", "imc0:", "xmc0:" };
+    int n = 0;
+    for (size_t i = 0; i < sizeof devs / sizeof devs[0] && n < max; i++) {
+        SceUID d = sceIoDopen(devs[i]);
+        if (d >= 0) { sceIoDclose(d); snprintf(out[n++], 8, "%s/", devs[i]); }
+    }
+    return n;
 #else
     (void)out; (void)max; return 0;
 #endif
 }
 
 /* ---- threads -------------------------------------------------------------------- */
+SDL_Thread *plat_thread_create(SDL_ThreadFunction fn, const char *name, void *data) {
+#if defined(__vita__)
+    /* SDL2 on Vita defaults to a 64 KB stack; decoders and key FFT need more */
+    return SDL_CreateThreadWithStackSize(fn, name, 256 * 1024, data);
+#else
+    return SDL_CreateThread(fn, name, data);
+#endif
+}
 void plat_lower_thread(int niceness) {
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_LOW);
 #if defined(__linux__)
@@ -250,6 +292,105 @@ void plat_midi_close(void) {
         for (ItemCount i = 0; i < cnt; i++) MIDIPortDisconnectSource(g_mp, MIDIGetSource(i));
     }
     g_mopen = 0;
+}
+
+#elif defined(__vita__)
+/* ---- MIDI: Vita receives raw MIDI bytes from the Wi-Fi bridge -------------------- */
+#define VITA_MIDI_PORT 24680
+static int g_mfd = -1;
+static int g_net_ready;
+static unsigned char g_net_mem[1024 * 1024];
+static int g_net_error_notified;
+static int g_midi_rx_notified;
+
+static void vita_midi_net_error(const char *where, int error) {
+    od2_log("midi: %s failed (0x%08x)", where, error);
+    if (!g_net_error_notified) {
+        ui_toast("Wi-Fi MIDI: %s failed (see log.txt)", where);
+        g_net_error_notified = 1;
+    }
+}
+
+static int vita_net_start(void) {
+    if (g_net_ready) return 1;
+    int r = sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
+    if (r < 0 && r != SCE_SYSMODULE_LOADED) {
+        vita_midi_net_error("SceNet module load", r);
+        return 0;
+    }
+    SceNetInitParam param = { g_net_mem, sizeof g_net_mem, 0 };
+    r = sceNetInit(&param);
+    if (r < 0 && r != SCE_NET_ERROR_EINPROGRESS) {
+        vita_midi_net_error("SceNet init", r);
+        return 0;
+    }
+    r = sceNetCtlInit();
+    if (r < 0) {
+        vita_midi_net_error("SceNetCtl init", r);
+        return 0;
+    }
+    g_net_ready = 1;
+    return 1;
+}
+
+int plat_midi_open(char *name, size_t n) {
+    if (g_mfd >= 0) return 1;
+    if (!vita_net_start()) return 0;
+
+    int port = VITA_MIDI_PORT;
+    const char *port_env = getenv("OD2_MIDI_UDP_PORT");
+    if (port_env && *port_env) {
+        char *end = NULL;
+        long value = strtol(port_env, &end, 10);
+        if (!end || *end || value < 1 || value > 65535) {
+            od2_log("midi: invalid OD2_MIDI_UDP_PORT: %s", port_env);
+            return 0;
+        }
+        port = (int)value;
+    }
+
+    g_mfd = sceNetSocket("decks4all-midi", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, 0);
+    if (g_mfd < 0) {
+        vita_midi_net_error("UDP socket creation", g_mfd);
+        return 0;
+    }
+
+    SceNetSockaddrIn addr;
+    memset(&addr, 0, sizeof addr);
+    addr.sin_len = sizeof addr;
+    addr.sin_family = SCE_NET_AF_INET;
+    addr.sin_port = sceNetHtons((unsigned short)port);
+    addr.sin_addr.s_addr = SCE_NET_INADDR_ANY;
+    int r = sceNetBind(g_mfd, (const SceNetSockaddr *)&addr, sizeof addr);
+    if (r < 0) {
+        vita_midi_net_error("UDP bind", r);
+        sceNetSocketClose(g_mfd);
+        g_mfd = -1;
+        return 0;
+    }
+    snprintf(name, n, "Wi-Fi MIDI :%d", port);
+    g_net_error_notified = 0;
+    g_midi_rx_notified = 0;
+    od2_log("midi: listening for UDP MIDI on port %d", port);
+    return 1;
+}
+
+int plat_midi_read(uint8_t *buf, int max) {
+    if (g_mfd < 0) return -1;
+    if (max <= 0) return 0;
+    int r = sceNetRecv(g_mfd, buf, (unsigned int)max, SCE_NET_MSG_DONTWAIT);
+    if (r == SCE_NET_ERROR_EWOULDBLOCK || r == SCE_NET_ERROR_EAGAIN) return 0;
+    if (r > 0 && !g_midi_rx_notified) {
+        g_midi_rx_notified = 1;
+        od2_log("midi: received first UDP packet (%d bytes)", r);
+        ui_toast("Wi-Fi MIDI: input received");
+    }
+    return r < 0 ? -1 : r;
+}
+
+void plat_midi_close(void) {
+    if (g_mfd >= 0) sceNetSocketClose(g_mfd);
+    g_mfd = -1;
 }
 
 #elif defined(__linux__)

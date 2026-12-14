@@ -30,9 +30,14 @@ DrawCount g_drawcount;                          /* make drawcount: see test/draw
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#ifdef __vita__
+#include <psp2/power.h>
+unsigned int _newlib_heap_size_user = 192 * 1024 * 1024;
+int sceUserMainThreadStackSize = 1024 * 1024;
+#endif
 
 double now_seconds(void) {
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__vita__)
     static double inv; if (!inv) inv = 1.0 / (double)SDL_GetPerformanceFrequency();
     return (double)SDL_GetPerformanceCounter() * inv;
 #else
@@ -578,8 +583,14 @@ static void save_music_dir(void) {
 }
 static void setup_paths(const char *arg_music) {
     if (!g_desktop) {
+#if defined(__vita__)
+        snprintf(g_music, sizeof g_music, "%s", envs("OD2_MUSIC", "ux0:/music"));
+        snprintf(g_data, sizeof g_data, "%s", envs("OD2_DATA", "ux0:data/decks4all"));
+        { struct stat mst; if (stat(g_music, &mst) != 0 || !S_ISDIR(mst.st_mode)) snprintf(g_music, sizeof g_music, "ux0:/"); }
+#else
         snprintf(g_music, sizeof g_music, "%s", envs("OD2_MUSIC", "/roms/music"));
         snprintf(g_data, sizeof g_data, "%s", envs("OD2_DATA", "./data"));
+#endif
         if (!getenv("OD2_TEST")) {                     /* the folder browsed last time, if it is still there */
             char p[1100], d[1024] = ""; snprintf(p, sizeof p, "%s/music_dir.txt", g_data);
             FILE *f = fopen(p, "r");
@@ -956,6 +967,22 @@ int main(int argc, char **argv) {
         else if (argv[i][0] != '-') arg_music = argv[i];
     }
     g_desktop = plat_desktop();
+#ifdef __vita__
+    scePowerSetArmClockFrequency(444);
+    scePowerSetBusClockFrequency(222);
+    scePowerSetGpuClockFrequency(222);
+    scePowerSetGpuXbarClockFrequency(166);
+    {
+        char d[1024], p[1100];
+        plat_mkdir("ux0:data");
+        plat_data_dir(d, sizeof d);
+        plat_mkdir(d);
+        snprintf(p, sizeof p, "%s/log.txt", d);
+        freopen(p, "w", stderr);
+        setvbuf(stderr, NULL, _IOLBF, 0);
+    }
+    SDL_SetHint(SDL_HINT_VITA_TOUCH_MOUSE_DEVICE, "0");
+#endif
     if (g_desktop) {                               /* log next to the settings, not the terminal */
         char d[1024], p[1100];
         const char *e = getenv("OD2_DATA");
@@ -1137,6 +1164,36 @@ int main(int argc, char **argv) {
                 prev = v;
                 break;
             }
+#ifdef __vita__
+            /* PS Vita rear touchpad (touchId == 2): 4 quadrants act as L2 / R2 / L3 / R3 */
+            case SDL_FINGERDOWN:
+            case SDL_FINGERUP: {
+                static struct { SDL_FingerID id; int btn; int active; } rear[8];
+                if (e.tfinger.touchId != 2) break;
+                g_ui.kb_hints = 0;
+                if (e.type == SDL_FINGERDOWN) {
+                    int b = e.tfinger.y < 0.5f ? (e.tfinger.x < 0.5f ? B_L2 : B_R2)
+                                               : (e.tfinger.x < 0.5f ? B_L3 : B_R3);
+                    int was = 0;
+                    for (int i = 0; i < 8; i++) if (rear[i].active && rear[i].btn == b) { was = 1; break; }
+                    for (int i = 0; i < 8; i++) {
+                        if (!rear[i].active) { rear[i].id = e.tfinger.fingerId; rear[i].btn = b; rear[i].active = 1; break; }
+                    }
+                    if (!was) press(b);
+                } else {
+                    int b = -1;
+                    for (int i = 0; i < 8; i++) {
+                        if (rear[i].active && rear[i].id == e.tfinger.fingerId) { b = rear[i].btn; rear[i].active = 0; break; }
+                    }
+                    if (b >= 0) {
+                        int still = 0;
+                        for (int i = 0; i < 8; i++) if (rear[i].active && rear[i].btn == b) { still = 1; break; }
+                        if (!still) release(b);
+                    }
+                }
+                break;
+            }
+#endif
             case SDL_KEYDOWN:
             case SDL_KEYUP: {
                 if (e.key.repeat) break;

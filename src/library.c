@@ -30,17 +30,21 @@ static LibEntry *add(const char *path, const char *rel, int kind) {
     return e;
 }
 
-/* the folder above dir; "" when dir is the top ("/" -- or a drive on Windows,
- * whose parent is the drive list "") */
+/* the folder above dir; "" when dir is the top ("/" -- or a drive like "C:/" or "ux0:/") */
 void library_parent(const char *dir, char *out, size_t n) {
     char p[1024]; snprintf(p, sizeof p, "%s", dir);
     size_t l = strlen(p);
     while (l > 1 && (p[l - 1] == '/' || p[l - 1] == '\\')) p[--l] = 0;          /* trailing slashes */
-    if (!l || !strcmp(p, "/") || (l == 2 && p[1] == ':')) { out[0] = 0; return; }   /* "/" or "C:" */
+    if (!l || !strcmp(p, "/") || p[l - 1] == ':') { out[0] = 0; return; }      /* "/", "C:", "ux0:" */
     char *a = strrchr(p, '/'), *b = strrchr(p, '\\'), *s = a > b ? a : b;
-    if (!s) { out[0] = 0; return; }
+    char *col = strchr(p, ':');
+    if (!s) {
+        if (col) snprintf(out, n, "%.*s/", (int)(col - p + 1), p);              /* "ux0:music" -> "ux0:/" */
+        else out[0] = 0;
+        return;
+    }
     if (s == p) snprintf(out, n, "/");                                         /* "/music" -> "/" */
-    else if (s == p + 2 && p[1] == ':') { s[1] = 0; snprintf(out, n, "%s", p); }   /* "C:/Music" -> "C:/" */
+    else if (col && s == col + 1) { s[1] = 0; snprintf(out, n, "%s", p); }     /* "C:/Music", "ux0:/music" */
     else { *s = 0; snprintf(out, n, "%s", p); }
 }
 
@@ -62,7 +66,7 @@ static void scan(const char *dir) {
     DIR *d = opendir(dir);
     if (!d) return;
     struct dirent *de;
-    size_t dlen = strlen(dir); int slash = dlen && (dir[dlen - 1] == '/' || dir[dlen - 1] == '\\');
+    size_t dlen = strlen(dir); int slash = dlen && (dir[dlen - 1] == '/' || dir[dlen - 1] == '\\' || dir[dlen - 1] == ':');
     while ((de = readdir(d))) {
         if (de->d_name[0] == '.' || de->d_name[0] == '$') continue;               /* hidden, system */
         char p[1024];
@@ -233,7 +237,7 @@ static char g_ldata[1024];
 static void norm_dir(const char *d, char *o, size_t n) {
     snprintf(o, n, "%s", d);
     size_t l = strlen(o);
-    while (l > 1 && (o[l - 1] == '/' || o[l - 1] == '\\') && !(l == 3 && o[1] == ':')) o[--l] = 0;
+    while (l > 1 && (o[l - 1] == '/' || o[l - 1] == '\\') && o[l - 2] != ':') o[--l] = 0;
 }
 
 int folder_range(const char *dir, char *from, size_t n) {
@@ -365,7 +369,7 @@ void library_open(const char *root, const char *cache, int rate) {
     if (g_set.sort) library_sort(g_set.sort);
     od2_log("library: %s: %d folders, %d tracks (%d already analysed)%s", root[0] ? root : "(drives)", g_lib.ndirs, g_lib.ntracks, cached,
             k ? "  [folder BPM range set]" : "");
-    g_lib.worker = SDL_CreateThread(worker, "od2-library", NULL);
+    g_lib.worker = plat_thread_create(worker, "od2-library", NULL);
 }
 
 /* Browse another folder (the browser, or a folder dropped on the window).

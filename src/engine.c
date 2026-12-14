@@ -392,6 +392,19 @@ static inline float dot128(const float *restrict a, const float *restrict b) {
     }
     return vaddvq_f32(vaddq_f32(s0, s1));
 }
+#elif defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+static inline float dot128(const float *restrict a, const float *restrict b) {
+    float32x4_t s0 = vdupq_n_f32(0.f), s1 = vdupq_n_f32(0.f);
+    for (int i = 0; i < WS_HS / 4; i += 8) {
+        s0 = vmlaq_f32(s0, vld1q_f32(a + i), vld1q_f32(b + i));
+        s1 = vmlaq_f32(s1, vld1q_f32(a + i + 4), vld1q_f32(b + i + 4));
+    }
+    float32x4_t sum = vaddq_f32(s0, s1);
+    float32x2_t r = vadd_f32(vget_low_f32(sum), vget_high_f32(sum));
+    r = vpadd_f32(r, r);
+    return vget_lane_f32(r, 0);
+}
 #else
 static inline float dot128(const float *restrict a, const float *restrict b) {
     float s0 = 0, s1 = 0, s2 = 0, s3 = 0;
@@ -1003,6 +1016,11 @@ static void audio_thread_fp_setup(void) {
     __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
     fpcr |= (1ull << 24);                            /* FZ */
     __asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
+#elif defined(__vita__) || (defined(__ARM_ARCH) && __ARM_ARCH == 7 && !defined(__SOFTFP__))
+    uint32_t fpscr;
+    __asm__ volatile("vmrs %0, fpscr" : "=r"(fpscr));
+    fpscr |= (1u << 24);                             /* FZ */
+    __asm__ volatile("vmsr fpscr, %0" :: "r"(fpscr));
 #elif defined(__x86_64__)
     unsigned csr; __asm__ volatile("stmxcsr %0" : "=m"(csr));
     csr |= 0x8040;                                   /* FTZ | DAZ */

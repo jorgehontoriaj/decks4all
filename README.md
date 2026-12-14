@@ -51,7 +51,7 @@ Ideas and feature wishes are welcome too. Thank you for playing with it!
 - **Mixer:** HPF lock, FX lock and backspin (stick + SELECT), five crossfader curves; three skins (REGULAR, DESKTOP 95, FRUTIGER AERO) with 17 colour palettes and 8 waveform colour sets, chosen separately.
 - **Beat grid editor** for each track: bar count, offset, BPM, metronome and a drift check.
 - **Folder browser:** browse the whole storage (other SD cards, USB sticks, any disk); sort by name, artist, BPM, key, length or not-played; tracks played in this set are ticked; BPM range per folder.
-- **Button & MIDI mapping:** three pad layers (plain, hold SELECT, hold START) and MIDI learn. MIDI works on Linux, Windows and macOS.
+- **Button & MIDI mapping:** three pad layers (plain, hold SELECT, hold START) and MIDI learn. MIDI works on Linux, Windows and macOS; Vita receives MIDI over Wi-Fi from an external bridge.
 - **Audio routing:**
   - stereo, split cue, a 4-channel interface, or two devices
   - per-deck headphone cue, and the headphones play the master while no cue is on (optional)
@@ -63,9 +63,10 @@ Ideas and feature wishes are welcome too. Thank you for playing with it!
   - streaming decode, so playback starts right away
 
 ## Get it running
-| Where | Download | How |
+| Where | Package | How |
 |--|--|--|
 | Handheld (PortMaster) | `decks4all-1.2-PortMaster.zip` | unzip into `roms/ports/` |
+| PS Vita homebrew | `build/vita/decks4all.vpk` | build with VitaSDK; install with VitaShell |
 | Windows | `decks4all-1.2-Windows.zip` | unzip, run `decks4all.exe` |
 | macOS | `decks4all-1.2-macOS.zip` | unzip, double-click `Build on Mac.command` |
 | Linux | `decks4all-1.2-Linux-x86_64.tar.gz` | unpack, run `decks4all.sh` |
@@ -77,6 +78,7 @@ How to play: [`port/decks4all/CONTROLS.md`](port/decks4all/CONTROLS.md).
 | Document | What it covers |
 |--|--|
 | [`docs/BUILDING.md`](docs/BUILDING.md) | every platform's build, step by step |
+| [`docs/ESP32_MIDI_BRIDGE.md`](docs/ESP32_MIDI_BRIDGE.md) | ESP32-S3 USB-MIDI bridge design, hardware requirements and validation plan |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | source map, threads, audio path, screen layout, platform layer, how to add actions / settings / skins / FX, testing |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | what changed |
 | [`THIRD_PARTY.md`](THIRD_PARTY.md) | libraries, fonts and their licences |

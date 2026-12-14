@@ -1,8 +1,8 @@
 # Building decks4all
 
-Everything builds from one `Makefile`. The handheld, Linux and Windows
-packages are made on Linux (Debian/Ubuntu commands shown); the macOS app is
-made on a Mac.
+Everything builds from one `Makefile`. The PortMaster, Linux, Windows and
+PS Vita packages are made on Linux (Debian/Ubuntu commands shown); the macOS
+app is made on a Mac.
 
 ## Quick desktop build (any Linux, for development)
 
@@ -23,6 +23,66 @@ with `make aarch64 ARM_INC=... ARM_LIB=...`.
 Install: copy the zip's contents into `roms/ports/` (or install the zip with
 PortMaster). The launcher `decks4all.sh` passes the device's button
 layout in as `OD2_BTN_*` variables and sets the music and data folders.
+
+## PS Vita homebrew (VitaSDK)
+
+Install VitaSDK and its SDL2 port (`vdpm install SDL2`) on a Linux build
+machine, then build the VPK:
+
+    export VITASDK=/usr/local/vitasdk
+    make vita
+
+The output is `build/vita/decks4all.vpk`. Copy it to the Vita and install it
+with VitaShell. The default title ID is `OD2D40001`; set
+`VITA_TITLEID=ABCD12345` (four letters followed by five digits) when building
+if you need a different ID.
+
+The port uses SDL2 for display, audio and controls. Music is read from
+`ux0:/music` by default, and settings, mappings and analysis cache are stored
+in `ux0:data/decks4all`. MIDI input is received over Wi-Fi from the bridge in
+`platform/midi-bridge/`; the Vita and the bridge must be on the same local
+network. The app listens on UDP port `24680` by default. The port can be
+overridden at launch with `OD2_MIDI_UDP_PORT`. Test audio playback, controller
+button mapping and performance on Vita hardware; desktop/PortMaster builds do
+not validate those device-specific paths. The VPK includes a 128x128 indexed
+PNG icon, as required by the Vita installer.
+
+### Raspberry Pi Zero 2 W MIDI bridge
+
+The bridge uses the Starlight as a USB-MIDI device and forwards its raw MIDI
+bytes to the Vita. It does not route audio; the controller's audio interface
+is not used. No Python packages are needed.
+
+1. Connect the Pi and Vita to the same Wi-Fi network. Find the Vita's IP in
+   Settings > Network > View Connection Status.
+2. On Raspberry Pi OS, ensure the Starlight appears as an ALSA MIDI device:
+   `ls /dev/snd/midiC*D*`. Connect it through a powered USB OTG hub if needed.
+3. Copy `platform/midi-bridge/midi_bridge.py` to the Pi and run:
+
+       python3 midi_bridge.py --target 192.168.1.50
+
+   Replace the example address with the Vita's IP. The bridge selects the
+   first `/dev/snd/midiC*D*` device; use `--device /dev/snd/midiC1D0` to choose
+   one explicitly. If access is denied, add the running user to the `audio`
+   group or run the bridge with `sudo`.
+4. Open Settings > Button & MIDI mapping in decks4all. It should show
+   `Wi-Fi MIDI :24680`. Use MIDI Learn to bind the Starlight's controls.
+
+To test the physical Starlight from Windows, list the MIDI inputs and start
+the bridge (it selects `DJControl Starlight` by default):
+
+    python midi_bridge.py --list
+    python midi_bridge.py --target <Vita-IP> --monitor
+
+Move a control and confirm MIDI bytes appear in the terminal. For a PC/Vita
+smoke test without the controller, run `python midi_bridge.py --target
+<Vita-IP> --test-note` or `--test-cc`; use MIDI Learn in the Vita app to
+confirm reception. Both test modes work on Windows too.
+
+An ESP32-S3 can also serve as the standalone bridge, but it needs USB-MIDI
+host firmware that is not implemented yet. See the
+[ESP32-S3 bridge specification](ESP32_MIDI_BRIDGE.md) for hardware,
+protocol, and validation requirements.
 
 ## Linux desktop (x86_64)
 

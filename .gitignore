@@ -9,3 +9,4 @@ cross/lib/libSDL2.so
 .DS_Store
 ._*
 *.swp
+.vscode

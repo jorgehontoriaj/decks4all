@@ -11,9 +11,9 @@
  * happens when START is let go without another button.
  *
  * MIDI bytes come from the platform backend in plat.c (ALSA raw MIDI on
- * Linux, WinMM on Windows, CoreMIDI on macOS) and are parsed here, once per
- * frame, without blocking. Plugging a controller in or out is noticed within
- * two seconds.
+ * Linux, WinMM on Windows, CoreMIDI on macOS, UDP/Wi-Fi on Vita) and are
+ * parsed here, once per frame, without blocking. Plugging a controller in
+ * or out is noticed within two seconds where the backend supports it.
  */
 #define _GNU_SOURCE
 #include "od2.h"

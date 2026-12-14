@@ -1794,7 +1794,16 @@ static const char *const KB_KEY[B_COUNT] = {
     [B_L2] = "W", [B_R2] = "P", [B_SELECT] = "SHIFT", [B_START] = "ENTER", [B_L3] = "Z",
     [B_R3] = "M", [B_UP] = "UP", [B_DOWN] = "DOWN", [B_LEFT] = "LEFT", [B_RIGHT] = "RIGHT",
 };
+#ifdef __vita__
+static const char *const VITA_BTN[B_COUNT] = {
+    [B_A] = "O", [B_B] = "X", [B_X] = "TRI", [B_Y] = "SQ", [B_L1] = "L", [B_R1] = "R",
+    [B_L2] = "L2", [B_R2] = "R2", [B_SELECT] = "SELECT", [B_START] = "START", [B_L3] = "L3",
+    [B_R3] = "R3", [B_UP] = "UP", [B_DOWN] = "DOWN", [B_LEFT] = "LEFT", [B_RIGHT] = "RIGHT",
+};
+static const char *btn_label(int b) { return g_ui.kb_hints ? KB_KEY[b] : VITA_BTN[b]; }
+#else
 static const char *btn_label(int b) { return g_ui.kb_hints ? KB_KEY[b] : BNAME[b]; }
+#endif
 
 /* a pair of buttons, first for deck A / left / up, second for deck B / right / down */
 static void pair_label(int b1, int b2, char *o, size_t n) {
@@ -2309,7 +2318,11 @@ static void draw_mapping(void) {
     text(F_BOLD, 24, 14, 6, TEXT, "BUTTON & MIDI MAPPING");
     const char *md = mapping_midi_device();
     if (md) { snprintf(b, sizeof b, "MIDI: %s", md); text_r(F_SEMI, 15, SCREEN_W - 14, 12, GOOD, b); }
+#ifdef __vita__
+    else text_r(F_SEMI, 15, SCREEN_W - 14, 12, FAINT, "Rear touch: top L2/R2, bottom L3/R3");
+#else
     else text_r(F_SEMI, 15, SCREEN_W - 14, 12, FAINT, "MIDI: none (plug a controller into the OTG port)");
+#endif
     text(F_SEMI, 13, 22, 50, FAINT, "DECK SCREEN ACTION");
     text_r(F_SEMI, 13, SCREEN_W - 200, 50, FAINT, "PAD BUTTON");
     text_r(F_SEMI, 13, SCREEN_W - 20, 50, FAINT, "MIDI");
@@ -2331,7 +2344,7 @@ static void draw_mapping(void) {
         text_fit(F_SEMI, 17, 22, ty, SCREEN_W - 390, sel ? TEXT : DIM, action_name(a));
         int l, bt;
         if (action_continuous(a)) snprintf(pb, sizeof pb, "MIDI only");
-        else if (mapping_pad_of(a, &l, &bt)) snprintf(pb, sizeof pb, "%s%s", LAYER_PREFIX[l], BNAME[bt]);
+        else if (mapping_pad_of(a, &l, &bt)) snprintf(pb, sizeof pb, "%s%s", LAYER_PREFIX[l], btn_label(bt));
         else snprintf(pb, sizeof pb, "--");
         text_r(F_BOLD, 17, SCREEN_W - 200, ty, action_continuous(a) ? FAINT : sel ? DECKC[dk >= 0 ? dk : 0] : TEXT, pb);
         midi_bind_text(&g_midi_map[a], mb, sizeof mb);
@@ -2537,6 +2550,8 @@ static const char *const CREDITS[] = {
     "HPLATFORM",
     "LPortMaster",
     "DThe PortMaster team  \xC2\xB7  launcher and gptokeyb on handhelds",
+    "LPS Vita  \xC2\xB7  VitaSDK",
+    "Dvitasdk toolchain and SDL2 Vita port (rear touch L2/R2/L3/R3)",
     "LALSA raw MIDI  \xC2\xB7  Windows MIDI (WinMM)  \xC2\xB7  CoreMIDI",
     "DThe operating systems' own MIDI input, no extra libraries",
     "H",

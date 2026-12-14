@@ -12,7 +12,8 @@ int  plat_replace_file(const char *tmp, const char *dst);   /* atomic save: tmp 
 void plat_data_dir(char *out, size_t n);          /* per-user settings folder (desktop) */
 void plat_music_dir(char *out, size_t n);         /* the user's Music folder (desktop) */
 void plat_lower_thread(int niceness);             /* background worker threads */
-int  plat_drives(char (*out)[8], int max);          /* Windows: "C:/", "D:/" ...; elsewhere 0 */
+SDL_Thread *plat_thread_create(SDL_ThreadFunction fn, const char *name, void *data);
+int  plat_drives(char (*out)[8], int max);          /* Windows / Vita: mount points; elsewhere 0 */
 
 /* MIDI input. open: 1 if a device was opened (its name in name).
  * read: bytes copied (0 = nothing new), -1 = device gone: close and reopen later. */

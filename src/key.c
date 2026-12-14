@@ -40,6 +40,7 @@ struct KeyDet {
     float   re[KN / 2], im[KN / 2];       /* complex FFT of N/2 points */
     float   cs[KN / 2], sn[KN / 2];       /* twiddles for the N/2 FFT + real split */
     int     rev[KN / 2];
+    float   x[KN];                        /* windowed frame buffer (off thread stack) */
     float   mag[KN / 2 + 1];
     double  hist[KBINS];
     int     frames;
@@ -108,7 +109,7 @@ static int g_kparams;
 
 static void frame(KeyDet *k) {
     if (!g_kparams && getenv("KEY_TUNE")) { g_kparams = 1; P_FMIN = envf_("KEY_FMIN", P_FMIN); P_FMAX = envf_("KEY_FMAX", P_FMAX); P_THR = envf_("KEY_THR", P_THR); P_HARM = envf_("KEY_HARM", P_HARM); }
-    float x[KN];
+    float *x = k->x;
     for (int i = 0; i < KN; i++) x[i] = k->buf[(k->bpos + i) % KN] * k->win[i];
     kfft(k, x);
     double binhz = k->fs / KN;

@@ -49,7 +49,7 @@ working. Please use it for new internal names too.
 | `src/fonts.c` | the two Barlow Condensed fonts, embedded (`tools/embed.py`) |
 | `src/third.c` | the single-header libraries' implementations |
 | `port/` | PortMaster launcher, `port.json`, `CONTROLS.md`, gptokeyb kill-switch file |
-| `platform/` | Windows resources, macOS app bundle + build script, Linux launcher, icons |
+| `platform/` | Windows resources, macOS app bundle + build script, Linux launcher, VitaSDK CMake/VPK build, icons |
 | `test/` | small stand-alone analysis tools |
 
 ## Threads
@@ -114,23 +114,24 @@ screenshot test at 720x720 (must be identical) and at 640x480 and
 
 ## The platform layer (`src/plat.c`)
 
-| Function | Linux | Windows | macOS |
-|--|--|--|--|
-| `plat_desktop()` | 0 under the PortMaster launcher (it sets `OD2_DATA`), else 1 | 1 | 1 |
-| `plat_data_dir()` | `~/.local/share/decks4all` | `%APPDATA%\decks4all` | `~/Library/Application Support/decks4all` |
-| `plat_music_dir()` | `~/Music` | `%USERPROFILE%\Music` | `~/Music` |
+| Function | Linux | Windows | macOS | PS Vita |
+|--|--|--|--|--|
+| `plat_desktop()` | 0 under the PortMaster launcher (it sets `OD2_DATA`), else 1 | 1 | 1 | 0 |
+| `plat_data_dir()` | `~/.local/share/decks4all` | `%APPDATA%\decks4all` | `~/Library/Application Support/decks4all` | `ux0:data/decks4all` |
+| `plat_music_dir()` | `~/Music` | `%USERPROFILE%\Music` | `~/Music` | `ux0:/music` |
 | `plat_replace_file()` | `rename()` | `MoveFileEx(REPLACE_EXISTING)` | `rename()` |
 | `plat_lower_thread()` | SDL low priority + `setpriority` | SDL low priority | SDL low priority |
-| MIDI | ALSA raw MIDI files `/dev/snd/midiC*D*` | WinMM `midiIn*`, callback -> byte queue | CoreMIDI, all sources -> one input port -> byte queue |
+| MIDI | ALSA raw MIDI files `/dev/snd/midiC*D*` | WinMM `midiIn*`, callback -> byte queue | CoreMIDI, all sources -> one input port -> byte queue | raw MIDI bytes received as UDP on port 24680 from an external Wi-Fi bridge |
 
-The MIDI backends only deliver raw bytes (`plat_midi_read`). Parsing
-(running status, sysex, real-time bytes), MIDI learn and actions are in
+The MIDI backends only deliver raw bytes (`plat_midi_read`). On Vita, an
+external bridge converts USB-MIDI to raw MIDI bytes and sends them over UDP.
+Parsing (running status, sysex, real-time bytes), MIDI learn and actions are in
 `mapping.c`. Build with `-DOD2_NO_MIDI` to leave MIDI out entirely.
 
 **Porting to a new system:** implement the folder helpers and the four
 `plat_midi_*` functions (or use the no-MIDI stubs), add a build target to
 the Makefile, and check `now_seconds()` in `main.c` (it uses
-`clock_gettime`, or the SDL performance counter on Windows).
+`clock_gettime`, or the SDL performance counter on Windows and Vita).
 
 Desktop mode (`g_desktop` in `main.c`) adds a resizable window (F11
 fullscreen), the mouse cursor, standard gamepads by position through

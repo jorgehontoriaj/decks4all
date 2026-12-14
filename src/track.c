@@ -201,8 +201,15 @@ static void id3_text(const unsigned char *f, int len, char *dst, size_t dn) {
     while (o > dst && (o[-1] == ' ' || o[-1] == '\t')) *--o = 0;
 }
 
+static const char *path_base(const char *p) {
+    const char *s1 = strrchr(p, '/'), *s2 = strrchr(p, '\\'), *s3 = strrchr(p, ':');
+    const char *s = s1 > s2 ? s1 : s2;
+    if (s3 > s) s = s3;
+    return s ? s + 1 : p;
+}
+
 static void from_filename(const char *path, char *title, size_t tn, char *artist, size_t an) {
-    const char *b = strrchr(path, '/'); b = b ? b + 1 : path;
+    const char *b = path_base(path);
     char tmp[512]; snprintf(tmp, sizeof tmp, "%s", b);
     char *dot = strrchr(tmp, '.'); if (dot) *dot = 0;
     for (char *c = tmp; *c; c++) if (*c == '_') *c = ' ';
@@ -257,7 +264,7 @@ static uint32_t cache_ver(void) { return CACHE_VER | (uint32_t)atomic_load(&g_bp
 
 static void cache_file(const char *dir, const char *path, char *out, size_t n) {
     struct stat st; memset(&st, 0, sizeof st); stat(path, &st);
-    const char *b = strrchr(path, '/'); b = b ? b + 1 : path;
+    const char *b = path_base(path);
     uint64_t h = 1469598103934665603ULL;
     for (const char *c = b; *c; c++) { h ^= (unsigned char)*c; h *= 1099511628211ULL; }
     uint64_t extra[2] = { (uint64_t)st.st_size, (uint64_t)st.st_mtime };
@@ -709,7 +716,7 @@ Track *track_load(const char *path, int rate, const char *cache_dir, int want_st
         t->cached_dur = r.duration;
         free(r.wave);
     }
-    t->thread = SDL_CreateThread(loader_main, "od2-loader", t);
+    t->thread = plat_thread_create(loader_main, "od2-loader", t);
     if (t->thread) SDL_DetachThread(t->thread);
     else { atomic_store(&t->decode_state, -1); track_release(t); }
     return t;

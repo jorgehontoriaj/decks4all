@@ -108,8 +108,13 @@ int     stems_suffix(const char *name, size_t *base_len);
 int     stems_is_folder(const char *name);
 long    mem_available_mb(void);                 /* -1 where the system does not say */
 extern _Atomic long long g_pcm_bytes;           /* decoded audio held by all tracks */
+#ifdef __vita__
+#define STEM_MEM_MAX_MB 136                     /* PS Vita: 192 MB newlib heap, leave room for tracks & UI */
+#define STEM_MEM_RESERVE_MB 32
+#else
 #define STEM_MEM_MAX_MB 700                     /* every device is treated as a 1 GB one */
 #define STEM_MEM_RESERVE_MB 150                 /* never leave the system less than this */
+#endif
 int     stems_offset(const char *track_path, char stem_paths[NSTEMS][1024], int mask, int rate, int *offset);
 float   stems_mix_sample(const Track *t, int64_t frame, int ch);   /* unit levels (editor, analysis) */
 

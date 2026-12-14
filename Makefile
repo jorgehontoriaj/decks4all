@@ -8,6 +8,7 @@
 #
 #   make aarch64    handheld binary   build/decks4all.aarch64        (aarch64-linux-gnu-gcc, SDL2 in cross/)
 #   make port       PortMaster zip    dist/decks4all-1.2-PortMaster.zip
+#   make vita       PS Vita homebrew   build/vita/decks4all.vpk (VitaSDK + SDL2)
 #   make linux      Linux x86_64      dist/decks4all-1.2-Linux-x86_64.tar.gz
 #                   (built with `zig cc` against glibc 2.27 when zig is available, else gcc)
 #   make windows    Windows x64       dist/decks4all-1.2-Windows.zip
@@ -49,7 +50,7 @@ endif
 MUSIC   ?= $(HOME)/Music
 NAME    = decks4all-$(VERSION)
 
-.PHONY: host drawcount aarch64 port linux windows macos source dist test clean fetch-sdl-windows print-src sd
+.PHONY: host drawcount aarch64 port vita linux windows macos source dist test clean fetch-sdl-windows print-src sd
 
 print-src:                     # used by platform/macos/build_macos.sh
 	@echo $(SRC)
@@ -114,6 +115,15 @@ port: build/decks4all.aarch64
 	chmod 755 "build/port/decks4all.sh" build/port/decks4all/decks4all.aarch64
 	cd build/port && rm -f ../../dist/$(NAME)-PortMaster.zip && zip -qrX ../../dist/$(NAME)-PortMaster.zip "decks4all.sh" decks4all
 	@echo "dist/$(NAME)-PortMaster.zip -- unzip into roms/ports/ (or install with PortMaster)"
+
+# ---- PS Vita (VitaSDK + vitaSDL2) -------------------------------------------------
+VITA_TITLEID ?= OD2D40001
+vita:
+	@test -n "$(VITASDK)" || { echo "VITASDK is not set; install VitaSDK and export its path"; exit 1; }
+	cmake -S platform/vita -B build/vita \
+	  -DCMAKE_TOOLCHAIN_FILE="$(VITASDK)/share/vita.toolchain.cmake" \
+	  -DVITASDK="$(VITASDK)" -DVITA_TITLEID="$(VITA_TITLEID)"
+	cmake --build build/vita
 
 # ---- Linux desktop x86_64 ----------------------------------------------------------
 # zig cc targets an old glibc (2.27) so the binary runs on most distributions.
