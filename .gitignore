@@ -1,10 +1,16 @@
 # build output
 build/
 dist/
+*.vpk
 # downloaded by `make fetch-sdl-windows`
 cross/windows/
 # created by `make aarch64`
 cross/lib/libSDL2.so
+# VitaSDK package manager
+vdpm/
+# local build artifacts
+decks4all.vpk
+setup_sudo.sh
 # macOS / editors
 .DS_Store
 ._*
