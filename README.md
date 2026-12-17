@@ -17,7 +17,9 @@ por Wi-Fi.
 
 Portado a la PS Vita por uno de los creadores de [DjMirror](https://djmirror.com).
 
-![decks4all](assets/decks4all-splash.png)
+![decks4all con dos canciones en reproducción, a la resolución de la Vita (960×544)](docs/images/decks4all-vita-960x544.png)
+
+*Dos pistas cargadas y sonando (128 y 125 BPM, ambas en 8A). Captura generada con el modo de prueba del propio programa a 960×544, la resolución de la Vita; las pistas son sintéticas. Sobre una consola real, las pistas de ayuda del pie muestran O, X, △ y □ en lugar de las letras del teclado.*
 
 ## Qué incluye
 
