@@ -22,7 +22,8 @@ jobs:
       - name: Install build tools and SDL2 for Vita
         run: |
           apt-get update && apt-get install -y cmake make git python3 zip
-          vdpm sdl2
+          yes | vdpm sdl2 || true
+          ls "$VITASDK/arm-vita-eabi/lib" | grep -i sdl2 || { echo "SDL2 not installed"; exit 1; }
 
       - name: Work out version
         id: ver
