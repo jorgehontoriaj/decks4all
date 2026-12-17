@@ -46,6 +46,7 @@ jobs:
       - name: Package release files
         if: github.ref_type == 'tag'
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p dist
           cp "decks4all-${{ steps.ver.outputs.version }}-Vita.vpk" dist/
           git archive --format=zip --prefix=decks4all-vita/ -o "dist/decks4all-${{ steps.ver.outputs.version }}-Vita-source.zip" HEAD
