@@ -16,3 +16,7 @@ setup_sudo.sh
 ._*
 *.swp
 .vscode
+
+# runtime data
+data/
+output/

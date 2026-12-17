@@ -14,15 +14,51 @@
 #include <stdlib.h>
 #include <string.h>
 
-Settings g_set = { 0, 60, 600, 0, 1, 16, 1, 0, 6, 0, { { FX_HPF, FX_LPF }, { FX_HPF, FX_LPF } }, 0,
-                   OUT_STEREO, 0, 0, 80, 1, 0, "", "",
+Settings g_set = { 0, 60, 600, 0, 1, 16, 1, 0, 6, 0, { { FX_HPF, FX_LPF }, { FX_HPF, FX_LPF } }, 0, 0,
+                   OUT_STEREO, 0, 0, 80, 1, 0, 3, 0, "", "",   /* ..., hp_auto, sync ms, cue buffer ms, bpm_range */
                    1, -14, AGM_TOP30, 3, 18, 0, TRIM_PER_TRACK, 1, -14, 2, 6, 0, -2, 0, 0,
                    1, STEM_FADE_SHORT, 0,   /* stems: load, mute fade, keep mutes */
                    1, 1, 1, 1,              /* layout: stem faders, EQ, hint lines, stem lanes */
                    0, 0,                    /* look: palette, waveform colours (skin is the first field) */
-                   BACKDROP_PILLS };        /* FRUTIGER AERO background */
+                   BACKDROP_PILLS, 0, 0, 4, 0 };                        /* FRUTIGER AERO background */
 const char *STEM_FADE_NAMES[NSTEMFADE] = { "QUICK (15 ms)", "1/4 BEAT", "1/2 BEAT", "1 BEAT", "2 BEATS" };
 static char g_path[1100];
+
+/* Main settings view order. Theme colour controls live under Layout, so they
+ * remain valid settings keys but are intentionally omitted from this list. */
+static const int SETTINGS_ORDER[] = {
+    SET_LINK, SET_LAYOUT, SET_MAPPING, SET_AUDIO, SET_GAIN, SET_STEMS, SET_DVS, SET_CREDITS,
+    SET_FPS, SET_HPF, SET_MASTER_GAIN, SET_KEYLOCK, SET_RANGE, SET_QUANTIZE,
+    SET_QUANT_DIV, SET_STATS, SET_ZOOM, SET_XCURVE, SET_FX_AU, SET_FX_AD, SET_FX_BU, SET_FX_BD,
+    SET_PLAY_QUANT, SET_SYNC_LOCK, SET_PLAYED, SET_KEYSRC, SET_BPM_RANGE
+};
+static int fx_row_hidden(int setting) {
+    if (!layout_single_deck()) return 0;
+    if (setting < SET_FX_AU || setting > SET_FX_BD) return 0;
+    return (setting - SET_FX_AU) / 2 != assigned_deck_b();
+}
+int settings_visible_count(void) {
+    int n = 0;
+    for (int i = 0; i < (int)(sizeof SETTINGS_ORDER / sizeof SETTINGS_ORDER[0]); i++)
+        if (!fx_row_hidden(SETTINGS_ORDER[i])) n++;
+    return n;
+}
+int settings_row_at(int row) {
+    int n = 0;
+    for (int i = 0; i < (int)(sizeof SETTINGS_ORDER / sizeof SETTINGS_ORDER[0]); i++) {
+        if (fx_row_hidden(SETTINGS_ORDER[i])) continue;
+        if (n == row) return SETTINGS_ORDER[i];
+        n++;
+    }
+    return SET_LINK;
+}
+
+/* Keep the four FX rows backed by one canonical slot calculation. */
+static int *fx_setting_slot(int setting) {
+    if (setting < SET_FX_AU || setting > SET_FX_BD) return NULL;
+    int slot = setting - SET_FX_AU;
+    return &g_set.fx[slot / 2][slot % 2];
+}
 
 static const int FPS_V[]   = { 30, 60 };
 static const int HPF_V[]   = { 300, 400, 600, 800, 1000, 1500 };
@@ -34,12 +70,13 @@ static const char *NAMES[NSETTINGS] = {       /* the list's labels, by row (od2.
     [SET_SKIN] = "Skin", [SET_PALETTE] = "Colours", [SET_WAVE] = "Waveform colours",
     [SET_BACKDROP] = "Background (FRUTIGER AERO)",
     [SET_FPS] = "Frame rate", [SET_HPF] = "HPF lock frequency", [SET_MASTER_GAIN] = "Master gain (manual)",
-    [SET_KEYLOCK] = "Key lock on new decks", [SET_RANGE] = "Pitch range", [SET_QUANTIZE] = "Quantize",
+    [SET_KEYLOCK] = "Key lock on new decks", [SET_RANGE] = "Pitch range", [SET_QUANTIZE] = "Quantize", [SET_QUANT_DIV] = "Cue and loop grid",
     [SET_STATS] = "Show DSP / FPS", [SET_ZOOM] = "Default waveform zoom", [SET_XCURVE] = "Crossfader curve",
     [SET_FX_AU] = "Deck A stick UP", [SET_FX_AD] = "Deck A stick DOWN", [SET_FX_BU] = "Deck B stick UP", [SET_FX_BD] = "Deck B stick DOWN",
-    [SET_PLAY_QUANT] = "Play button quantization", [SET_GAIN] = "Gain & loudness (auto-gain, master, limiter)",
+    [SET_PLAY_QUANT] = "Play button quantization", [SET_SYNC_LOCK] = "Sync tempo match",
+    [SET_GAIN] = "Gain & loudness (auto-gain, master, limiter)",
     [SET_PLAYED] = "Played-track marks (this set)", [SET_KEYSRC] = "Key shown", [SET_BPM_RANGE] = "BPM range for this folder",
-    [SET_STEMS] = "Stems", [SET_LAYOUT] = "Layout (what the deck screen shows)", [SET_MAPPING] = "Button & MIDI mapping",
+    [SET_STEMS] = "Stems", [SET_DVS] = "DVS decoder", [SET_LINK] = "Sync over WiFi", [SET_LAYOUT] = "Layout", [SET_MAPPING] = "Button & MIDI mapping",
     [SET_AUDIO] = "Audio routing & headphone cue", [SET_CREDITS] = "Credits",
 };
 const char *BACKDROP_NAMES[NBACKDROPS] = { "GRADIENT", "BUBBLES", "PILLS", "BEACH", "UNDERWATER", "SMILEY" };
@@ -56,11 +93,17 @@ void settings_value(int i, char *b, size_t n) {
     case SET_MASTER_GAIN: snprintf(b, n, "%+d dB", g_set.headroom_db); break;
     case SET_KEYLOCK: snprintf(b, n, "%s", g_set.keylock_default ? "ON" : "OFF"); break;
     case SET_RANGE: if (g_set.range_pct >= 100) snprintf(b, n, "WIDE \xC2\xB1" "100 %%"); else snprintf(b, n, "\xC2\xB1%d %%", g_set.range_pct); break;
+    case SET_QUANT_DIV: snprintf(b,n,"1/%d beat",g_set.quant_div?g_set.quant_div:1); break;
     case SET_QUANTIZE: snprintf(b, n, "%s", g_set.quantize ? "ON" : "OFF"); break;
+    case SET_SYNC_LOCK: snprintf(b, n, "%s", g_set.sync_lock ? "LOCK (1:1)" : "AUTO (half/double)"); break;
     case SET_STATS: snprintf(b, n, "%s", g_set.show_stats ? "ON" : "OFF"); break;
     case SET_ZOOM: snprintf(b, n, "%d s", g_set.zoom_default); break;
     case SET_XCURVE: snprintf(b, n, "%s", XCURVE_NAMES[g_set.xcurve]); break;
-    case SET_FX_AU: case SET_FX_AD: case SET_FX_BU: case SET_FX_BD: snprintf(b, n, "%s", FX_NAMES[g_set.fx[(i - SET_FX_AU) / 2][(i - SET_FX_AU) % 2]]); break;
+    case SET_FX_AU: case SET_FX_AD: case SET_FX_BU: case SET_FX_BD: {
+        int *v = fx_setting_slot(i);
+        snprintf(b, n, "%s", v && *v >= 0 && *v < NFX ? FX_NAMES[*v] : FX_NAMES[FX_OFF]);
+        break;
+    }
     case SET_PLAY_QUANT: snprintf(b, n, "%s", g_set.play_quant ? "QUANTIZED (with SYNC)" : "NOT QUANTIZED"); break;
     case SET_PLAYED: {
         int c = library_played_count();
@@ -75,7 +118,7 @@ void settings_value(int i, char *b, size_t n) {
         if (from[0]) snprintf(b, n, "%s  (from %s)", v, from); else snprintf(b, n, "%s", v);
         break;
     }
-    case SET_MAPPING: case SET_AUDIO: case SET_CREDITS: case SET_GAIN: case SET_STEMS: case SET_LAYOUT: snprintf(b, n, "OPEN"); break;
+    case SET_MAPPING: case SET_AUDIO: case SET_CREDITS: case SET_GAIN: case SET_STEMS: case SET_DVS: case SET_LINK: case SET_LAYOUT: snprintf(b, n, "OPEN"); break;
     default: b[0] = 0;
     }
 }
@@ -97,18 +140,24 @@ static void apply(int which) {
     g_eng.quantize = g_set.quantize;
     g_eng.xcurve = g_set.xcurve;
     for (int k = 0; k < 2; k++) for (int s = 0; s < 2; s++) g_eng.fx_type[k][s] = g_set.fx[k][s];
+    if (layout_single_deck()) {
+        int r = assigned_deck_b();
+        for (int s = 0; s < 2; s++) g_eng.fx_type[0][s] = g_set.fx[r][s];
+    }
     g_eng.play_quant = g_set.play_quant;
     g_eng.stem_fade = g_set.stem_fade;
     gain_apply();
     atomic_store(&g_bpm_lo, g_set.bpm_range ? 50 + 10 * g_set.bpm_range : 0);
-    g_eng.out_mode = g_set.out_mode; g_eng.master_mono = g_set.master_mono;
+    if (g_eng.offline) { g_eng.out_mode=g_set.out_mode; g_eng.pair_swap=g_set.pair_swap; }
+    g_eng.master_mono = g_set.master_mono;
     g_eng.cue_mix = g_set.cue_mix / 100.f; g_eng.cue_level = g_set.cue_level / 100.f; g_eng.hp_auto = g_set.hp_auto;
+    engine_set_sync(g_set.hp_sync);
     for (int k = 0; k < 2; k++) {
         Deck *d = &g_eng.deck[k];
         d->range = g_set.range_pct / 100.0;
         if (d->tempo > d->range) d->tempo = d->range;
         if (d->tempo < -d->range) d->tempo = -d->range;
-        if (which == SET_KEYLOCK || which < 0) { engine_lock(); d->keylock = g_set.keylock_default; d->ws_active = 0; engine_unlock(); }
+        if (which == SET_KEYLOCK || which < 0) { engine_lock(); d->keylock = g_set.keylock_default; if (!d->keylock) d->key_shift=0; d->ws_active = 0; engine_unlock(); }
     }
     if (which == SET_ZOOM || which < 0) g_ui.zoom = (float)g_set.zoom_default;
 }
@@ -125,12 +174,21 @@ void settings_change(int i, int dir) {
     case SET_MASTER_GAIN: g_set.headroom_db = clampi(g_set.headroom_db + dir, -12, 6); break;
     case SET_KEYLOCK: g_set.keylock_default = !g_set.keylock_default; break;
     case SET_RANGE: g_set.range_pct = step(RANGE_V, N(RANGE_V), g_set.range_pct, dir); break;
+    case SET_QUANT_DIV: {
+        static const int divs[]={1,2,4,8};
+        g_set.quant_div=step(divs,N(divs),g_set.quant_div,dir); break;
+    }
     case SET_QUANTIZE: g_set.quantize = !g_set.quantize; break;
     case SET_STATS: g_set.show_stats = !g_set.show_stats; break;
     case SET_ZOOM: g_set.zoom_default = step(ZOOM_V, N(ZOOM_V), g_set.zoom_default, dir); break;
     case SET_XCURVE: g_set.xcurve = (g_set.xcurve + dir + NXCURVES) % NXCURVES; break;
-    case SET_FX_AU: case SET_FX_AD: case SET_FX_BU: case SET_FX_BD: { int *v = &g_set.fx[(i - SET_FX_AU) / 2][(i - SET_FX_AU) % 2]; *v = (*v + dir + NFX) % NFX; break; }
+    case SET_FX_AU: case SET_FX_AD: case SET_FX_BU: case SET_FX_BD: {
+        int *v = fx_setting_slot(i);
+        if (v) *v = (*v + dir + NFX) % NFX;
+        break;
+    }
     case SET_PLAY_QUANT: g_set.play_quant = !g_set.play_quant; break;
+    case SET_SYNC_LOCK: g_set.sync_lock = !g_set.sync_lock; break;
     case SET_PLAYED: if (dir > 0 && library_played_count()) { library_clear_played(); ui_toast("Played marks cleared -- a new set"); } return;
     case SET_KEYSRC: g_set.key_src = !g_set.key_src; break;
     case SET_BPM_RANGE: {                  /* for the folder on screen (and its sub-folders) */
@@ -138,8 +196,8 @@ void settings_change(int i, int dir) {
         folder_range_set(g_lib.root, k);
         g_set.bpm_range = k; g_ui.reanalyse = 1; break;
     }
-    case SET_MAPPING: case SET_AUDIO: case SET_CREDITS: case SET_GAIN: case SET_STEMS: case SET_LAYOUT:
-        g_ui.sub = i == SET_MAPPING ? 1 : i == SET_AUDIO ? 2 : i == SET_GAIN ? 4 : i == SET_STEMS ? 5 : i == SET_LAYOUT ? 6 : 3;
+    case SET_MAPPING: case SET_AUDIO: case SET_CREDITS: case SET_GAIN: case SET_STEMS: case SET_DVS: case SET_LINK: case SET_LAYOUT:
+        g_ui.sub = i == SET_MAPPING ? 1 : i == SET_AUDIO ? 2 : i == SET_GAIN ? 4 : i == SET_STEMS ? 5 : i == SET_LAYOUT ? 6 : i == SET_LINK ? 7 : i == SET_DVS ? 8 : 3;
         g_ui.sub_sel = 0; g_ui.sub_scroll = 0; g_ui.map_confirm = 0; return;
     }
     apply(i);
@@ -147,6 +205,7 @@ void settings_change(int i, int dir) {
 
 void settings_load(const char *data_dir) {
     snprintf(g_path, sizeof g_path, "%s/settings.conf", data_dir);
+    g_set.bcols = BC_DEFAULT;
     const char *e = getenv("OD2_FPS");
     if (e && *e) g_set.fps = atoi(e) >= 45 ? 60 : 30;
     FILE *f = fopen(g_path, "r");
@@ -155,6 +214,9 @@ void settings_load(const char *data_dir) {
         while (fgets(line, sizeof line, f)) {
             char k[64]; int v;
             line[strcspn(line, "\r\n")] = 0;
+            if (!strncmp(line,"deck_a_dev = ",13)) { snprintf(g_set.deck_dev[0],256,"%s",line+13); continue; }
+            if (!strncmp(line,"deck_b_dev = ",13)) { snprintf(g_set.deck_dev[1],256,"%s",line+13); continue; }
+            if (!strncmp(line,"quad_dev = ",11)) { snprintf(g_set.quad_dev,256,"%s",line+11); continue; }
             if (!strncmp(line, "out_dev = ", 10)) { snprintf(g_set.out_dev, sizeof g_set.out_dev, "%s", line + 10); continue; }
             if (!strncmp(line, "cue_dev = ", 10)) { snprintf(g_set.cue_dev, sizeof g_set.cue_dev, "%s", line + 10); continue; }
             if (sscanf(line, " %63[a-z_] = %d", k, &v) != 2) continue;
@@ -168,6 +230,7 @@ void settings_load(const char *data_dir) {
             else if (!strcmp(k, "headroom_db") || !strcmp(k, "master_gain_db")) g_set.headroom_db = clampi(v, -12, 6);
             else if (!strcmp(k, "keylock_default")) g_set.keylock_default = !!v;
             else if (!strcmp(k, "range_pct")) g_set.range_pct = step(RANGE_V, N(RANGE_V), v, 0);
+            else if (!strcmp(k,"quantize_divisor") && (v==1 || v==2 || v==4 || v==8)) g_set.quant_div=v;
             else if (!strcmp(k, "quantize")) g_set.quantize = !!v;
             else if (!strcmp(k, "show_stats")) g_set.show_stats = !!v;
             else if (!strcmp(k, "zoom_default")) g_set.zoom_default = step(ZOOM_V, N(ZOOM_V), v, 0);
@@ -175,14 +238,22 @@ void settings_load(const char *data_dir) {
             else if (!strncmp(k, "fx_", 3) && strlen(k) == 5 && (k[3] == 'a' || k[3] == 'b') && (k[4] == 'u' || k[4] == 'd'))
                 g_set.fx[k[3] == 'b'][k[4] == 'd'] = v < 0 || v >= NFX ? 0 : v;
             else if (!strcmp(k, "play_quant")) g_set.play_quant = !!v;
+            else if (!strcmp(k, "sync_lock")) g_set.sync_lock = !!v;
+            else if (!strcmp(k, "hotcue_mode_a") || !strcmp(k, "hotcue_mode_b")) g_set.hc_mode[k[12] == 'b'] = !!v;
             else if (!strcmp(k, "bpm_range")) g_set.bpm_range = v >= 0 && v < NBPMRANGES ? v : 0;   /* 1.0: migrated */
             else if (!strcmp(k, "key_shown_detected")) g_set.key_src = v != 0;
             else if (!strcmp(k, "browser_sort")) g_set.sort = v >= 0 && v < NSORT ? v : 0;
+            else if (!strcmp(k, "browser_columns")) g_set.bcols = v & ((1 << NBCOLS) - 1);
+            else if (!strcmp(k, "list_sort")) g_set.list_sort = v >= 0 && v <= NSORT ? v : 0;
+            else if (!strcmp(k, "prepare_remove_played")) g_set.prep_autoremove = !!v;
             else if (!strcmp(k, "out_mode")) g_set.out_mode = v < 0 || v >= NOUTMODES ? 0 : v;
+            else if (!strcmp(k,"pair_swap")) g_set.pair_swap=!!v;
             else if (!strcmp(k, "master_mono")) g_set.master_mono = !!v;
             else if (!strcmp(k, "cue_mix")) g_set.cue_mix = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(k, "cue_level")) g_set.cue_level = v < 0 ? 0 : v > 100 ? 100 : v;
             else if (!strcmp(k, "hp_auto_master")) g_set.hp_auto = v != 0;
+            else if (!strcmp(k, "hp_sync_ms")) g_set.hp_sync = v < -150 ? -150 : v > 150 ? 150 : v;
+            else if (!strcmp(k, "cue_buffer_ms")) g_set.cue_margin = v < 0 ? 0 : v > 50 ? 50 : v;
             else if (!strcmp(k, "autogain")) g_set.ag_on = v != 0;
             else if (!strcmp(k, "autogain_target")) g_set.ag_target = clampi(v, -23, -8);
             else if (!strcmp(k, "autogain_measure")) g_set.ag_mode = clampi(v, 0, NAGM - 1);
@@ -200,13 +271,36 @@ void settings_load(const char *data_dir) {
             else if (!strcmp(k, "stem_mute_fade")) g_set.stem_fade = clampi(v, 0, NSTEMFADE - 1);
             else if (!strcmp(k, "stem_mutes_stay")) g_set.stem_keep = v != 0;
             else if (!strcmp(k, "layout_stem_faders")) g_set.lay_stem_faders = v != 0;
+            else if (!strcmp(k, "single_deck")) g_set.single = clampi(v,0,4);
+            else if (!strcmp(k,"double_screen")) g_set.dual = clampi(v,0,2);
+            else if (!strcmp(k,"screen_mixers")) g_set.placement = clampi(v,0,3);
+            else if (!strcmp(k,"dvs_format") && v>=0 && v<9) g_set.dvs_format=v;
+            else if (!strcmp(k,"dvs_absolute")) g_set.dvs_abs=!!v;
+            else if (!strcmp(k,"dvs_deck")) g_set.dvs_deck=!!v;
+            else if (!strcmp(k,"dj_player") && v>=0 && v<=6) g_set.dj_player=v;
+            /* Compatibility read only. Audio over WiFi was removed; LAN sync
+             * carries control and library metadata, never PCM. */
+            else if (!strcmp(k,"wifi_master_audio")) g_set.wireless=0;
+            else if (!strcmp(k,"wifi_role")) g_set.role = !!v;
+            else if (!strcmp(k,"wifi_session")) g_set.session = clampi(v,0,31);
+            else if (!strcmp(k,"wifi_sharing")) g_set.sharing = clampi(v,0,3);
+            else if (!strcmp(k,"wifi_topology")) g_set.wifi_topology = clampi(v,0,3);
+            else if (!strcmp(k, "hide_mixer")) g_set.hide_mixer = !!v;
+            else if (!strcmp(k, "jump_half_beats") && v >= 1 && v <= 256 && !(v & (v-1))) g_set.jump_beats = v * .5f;
             else if (!strcmp(k, "layout_eq")) g_set.lay_eq = v != 0;
             else if (!strcmp(k, "layout_hint_lines")) g_set.lay_hints = v != 0;
             else if (!strcmp(k, "layout_stem_lanes")) g_set.lay_lanes = v != 0;
+            else if (!strcmp(k, "text_size")) g_set.text_size = clampi(v, 0, 2);
+            else if (!strcmp(k, "layout_mirror_strip")) g_set.lay_mirror = v != 0;
+            /* Big resolution mode was removed. Ignore its old keys so older
+             * settings files remain readable without reviving the feature. */
+            else if (!strcmp(k, "dual_view")) g_set.dual_view = clampi(v, 0, 7);
         }
         fclose(f);
         od2_log("settings: loaded %s", g_path);
     }
+    configure_host_layout();
+    if (g_set.single && !(g_set.single==3 && g_set.wifi_topology==1)) g_set.dual=0;
     apply(-1);
 }
 
@@ -223,17 +317,33 @@ void settings_save(void) {
             g_set.range_pct, g_set.quantize, g_set.show_stats, g_set.zoom_default, g_set.xcurve);
     fprintf(f, "fx_au = %d\nfx_ad = %d\nfx_bu = %d\nfx_bd = %d\n", g_set.fx[0][0], g_set.fx[0][1], g_set.fx[1][0], g_set.fx[1][1]);
     fprintf(f, "# fx: 0 off 1 low-pass 2 high-pass 3 echo 4 reverb 5 roll 6 gate 7 crush 8 flanger 9 noise\n");
-    fprintf(f, "play_quant = %d\n", g_set.play_quant);
+    fprintf(f, "play_quant = %d\nsync_lock = %d\n", g_set.play_quant, g_set.sync_lock);
+    fprintf(f, "hotcue_mode_a = %d\nhotcue_mode_b = %d\n", g_set.hc_mode[0], g_set.hc_mode[1]);
+    fprintf(f, "# hotcue_mode: stick up / down plays 0 the stick FX, 1 hot cues (stick + START switches)\n");
     fprintf(f, "browser_sort = %d\nkey_shown_detected = %d\n", g_set.sort, g_set.key_src);
+    fprintf(f, "browser_columns = %d\nlist_sort = %d\nprepare_remove_played = %d\n", g_set.bcols, g_set.list_sort, g_set.prep_autoremove);
     fprintf(f, "out_mode = %d\nmaster_mono = %d\ncue_mix = %d\ncue_level = %d\nhp_auto_master = %d\n", g_set.out_mode, g_set.master_mono, g_set.cue_mix, g_set.cue_level, g_set.hp_auto);
+    fprintf(f, "# TWO DEVICES: hp_sync_ms > 0 delays the master, < 0 the headphones; cue_buffer_ms = spare headphone buffer\nhp_sync_ms = %d\ncue_buffer_ms = %d\n", g_set.hp_sync, g_set.cue_margin);
     fprintf(f, "autogain = %d\nautogain_target = %d\nautogain_measure = %d\nautogain_max_boost = %d\n"
                "autogain_max_cut = %d\nautogain_wait_for_stop = %d\nmanual_gain_mode = %d\n",
             g_set.ag_on, g_set.ag_target, g_set.ag_mode, g_set.ag_boost, g_set.ag_cut, g_set.ag_live, g_set.ag_trim_mode);
     fprintf(f, "master_autogain = %d\nmaster_target = %d\nmaster_max_boost = %d\nmaster_max_cut = %d\nmaster_speed = %d\nlimiter_knee_db = %d\n",
             g_set.mg_on, g_set.mg_target, g_set.mg_boost, g_set.mg_cut, g_set.mg_speed, g_set.lim_knee_db);
     fprintf(f, "stems = %d\nstem_mute_fade = %d\nstem_mutes_stay = %d\n", g_set.stems_on, g_set.stem_fade, g_set.stem_keep);
+    fprintf(f,"double_screen = %d\nscreen_mixers = %d\n",g_set.dual,g_set.placement);
+    fprintf(f,"dvs_format = %d\ndvs_absolute = %d\ndvs_deck = %d\n",g_set.dvs_format,g_set.dvs_abs,g_set.dvs_deck);
+    fprintf(f,"quantize_divisor = %d\n",g_set.quant_div?g_set.quant_div:1);
+    fprintf(f,"dj_player = %d\n",g_set.dj_player);
+    fprintf(f,"wifi_role = %d\nwifi_session = %d\nwifi_sharing = %d\nwifi_topology = %d\n",g_set.role,g_set.session,g_set.sharing,g_set.wifi_topology);
+    fprintf(f, "single_deck = %d\nhide_mixer = %d\njump_half_beats = %d\n",
+            g_set.single, g_set.hide_mixer, (int)(2*g_set.jump_beats));
     fprintf(f, "layout_stem_faders = %d\nlayout_eq = %d\nlayout_hint_lines = %d\nlayout_stem_lanes = %d\n",
             g_set.lay_stem_faders, g_set.lay_eq, g_set.lay_hints, g_set.lay_lanes);
+    fprintf(f, "text_size = %d\n", g_set.text_size);
+    fprintf(f, "layout_mirror_strip = %d\n", g_set.lay_mirror);
+    fprintf(f, "dual_view = %d\n", g_set.dual_view);
+    fprintf(f,"pair_swap = %d\ndeck_a_dev = %s\ndeck_b_dev = %s\nquad_dev = %s\n",
+            g_set.pair_swap,g_set.deck_dev[0],g_set.deck_dev[1],g_set.quad_dev);
     fprintf(f, "out_dev = %s\ncue_dev = %s\n", g_set.out_dev, g_set.cue_dev);
     fclose(f);
     od2_log("settings: saved");
@@ -308,9 +418,18 @@ void gain_row_change(int i, int dir) {
 static const char *AUD_NAMES[NAUDIO] = {
     "Output mode", "Master output", "Headphone cue output", "Deck A headphone cue",
     "Deck B headphone cue", "Headphone cue / master mix", "Headphone level", "Master channel",
-    "Master in headphones when no cue",
+    "Master in headphones when no cue", "Master / headphone sync",
 };
-const char *audio_row_name(int i) { return i >= 0 && i < NAUDIO ? AUD_NAMES[i] : ""; }
+int audio_row_count(void) {
+    return g_set.out_mode==OUT_DECK_QUAD?4:g_set.out_mode==OUT_DECK_TWO?3:NAUDIO;
+}
+const char *audio_row_name(int i) {
+    if (i<0 || i>=audio_row_count()) return "";
+    if (i && g_set.out_mode==OUT_DECK_QUAD)
+        return i==1?"Audio interface":i==2?"Deck A stereo pair":"Deck B stereo pair";
+    if (i && g_set.out_mode==OUT_DECK_TWO) return i==1?"Deck A output":"Deck B output";
+    return AUD_NAMES[i];
+}
 
 static void dev_label(const char *name, char *b, size_t n) {
     if (!name[0]) { snprintf(b, n, "SYSTEM DEFAULT"); return; }
@@ -318,6 +437,16 @@ static void dev_label(const char *name, char *b, size_t n) {
 }
 
 void audio_row_value(int i, char *b, size_t n) {
+    if (i>0 && g_set.out_mode==OUT_DECK_QUAD) {
+        if (i==1) dev_label(g_set.quad_dev,b,n);
+        else snprintf(b,n,"%s",((i==3)^g_set.pair_swap)?"3 - 4":"1 - 2");
+        return;
+    }
+    if (i>0 && i<=2 && g_set.out_mode==OUT_DECK_TWO) {
+        const char *name=g_set.deck_dev[i-1];
+        snprintf(b,n,"%s",*name?name:"SELECT OUTPUT");
+        return;
+    }
     switch (i) {
     case 0: snprintf(b, n, "%s", OUT_MODE_NAMES[g_set.out_mode]); break;
     case 1: dev_label(g_set.out_dev, b, n); break;
@@ -327,6 +456,9 @@ void audio_row_value(int i, char *b, size_t n) {
     case 6: snprintf(b, n, "%d %%", g_set.cue_level); break;
     case 7: snprintf(b, n, "%s", g_set.master_mono ? "MONO" : "STEREO"); break;
     case 8: snprintf(b, n, "%s", g_set.hp_auto ? "ON" : "OFF"); break;
+    case 9: if (g_set.out_mode != OUT_TWO) snprintf(b, n, "(used in TWO DEVICES mode)");
+            else if (!g_set.hp_sync) snprintf(b, n, "OFF");
+            else snprintf(b, n, "DELAY %s %d ms", g_set.hp_sync > 0 ? "MASTER" : "HEADPHONES", abs(g_set.hp_sync)); break;
     default: b[0] = 0;
     }
 }
@@ -343,11 +475,31 @@ static void cycle_device(char *cur, size_t sz, int dir) {
 }
 
 void audio_apply_routing(void) {
-    g_eng.out_mode = g_set.out_mode;
-    engine_routing_apply(g_set.out_dev, g_set.cue_dev);
+    dvs_stop();
+    /* A control-only WiFi host keeps its controllers while changing outputs.
+     * The decoded sample rate stays fixed across device changes. */
+    if (!library_host() || (!split_decks(g_set.out_mode) && !split_decks(g_eng.out_mode))) link_stop();
+    if (g_set.out_mode==OUT_DECK_TWO) engine_routing_apply(g_set.deck_dev[0],g_set.deck_dev[1]);
+    else if (g_set.out_mode==OUT_DECK_QUAD) engine_routing_apply(g_set.quad_dev,NULL);
+    else engine_routing_apply(g_set.out_dev, g_set.cue_dev);
 }
 
 void audio_row_change(int i, int dir) {
+    if (i<0 || i>=audio_row_count()) return;
+    if (i && g_set.out_mode==OUT_DECK_QUAD) {
+        if (i==1) { cycle_device(g_set.quad_dev,sizeof g_set.quad_dev,dir); audio_apply_routing(); }
+        else {
+            /* Swap together so the two decks can never share a pair. */
+            engine_lock();
+            g_eng.pair_swap=g_set.pair_swap=!g_set.pair_swap;
+            engine_unlock();
+        }
+        return;
+    }
+    if (i && g_set.out_mode==OUT_DECK_TWO) {
+        cycle_device(g_set.deck_dev[i-1],sizeof g_set.deck_dev[0],dir);
+        audio_apply_routing(); return;
+    }
     switch (i) {
     case 0: g_set.out_mode = (g_set.out_mode + dir + NOUTMODES) % NOUTMODES; audio_apply_routing(); break;
     case 1: cycle_device(g_set.out_dev, sizeof g_set.out_dev, dir); audio_apply_routing(); break;
@@ -357,6 +509,7 @@ void audio_row_change(int i, int dir) {
     case 6: g_set.cue_level += dir * 5; if (g_set.cue_level < 0) g_set.cue_level = 0; if (g_set.cue_level > 100) g_set.cue_level = 100; g_eng.cue_level = g_set.cue_level / 100.f; break;
     case 7: g_set.master_mono = !g_set.master_mono; g_eng.master_mono = g_set.master_mono; break;
     case 8: g_set.hp_auto = !g_set.hp_auto; g_eng.hp_auto = g_set.hp_auto; break;
+    case 9: if (g_set.out_mode == OUT_TWO) { g_set.hp_sync = clampi(g_set.hp_sync + dir * 2, -150, 150); engine_set_sync(g_set.hp_sync); } break;
     }
 }
 
@@ -382,16 +535,86 @@ void stem_row_change(int i, int dir) {
 
 /* ---- layout submenu: only what is drawn ------------------------------------------- */
 static const char *LAYOUT_NAMES[NLAYOUTROWS] = {
+    "Deck mode", "Mixer", "Double screen", "Mixer on screens",
     "Stem faders (in place of the EQ on a stem deck)", "EQ bars (HI / MID / LOW)",
     "Hint lines at the bottom (cheat sheet)", "Stem lanes in the waveform",
+    "Theme", "Theme colours", "Waveform colours", "Background (FRUTIGER AERO)",
+    "Text size",
+    "Deck B's EQ / stem fader order",
 };
+static const char *TEXT_SIZE_NAMES[] = { "NORMAL", "LARGE", "LARGEST" };
 const char *layout_row_name(int i) { return i >= 0 && i < NLAYOUTROWS ? LAYOUT_NAMES[i] : ""; }
 void layout_row_value(int i, char *b, size_t n) {
+    if (!i) {
+        const char *name = g_set.single==4 ? "DOUBLE DECK MULTIPLAYER" : g_set.single==3 ? "DOUBLE DECK HOST" : g_set.single==2 ? "SINGLE DECK MULTIPLAYER" : g_set.single ? "SINGLE DECK" : "DOUBLE DECK";
+        snprintf(b,n,"%s",name); return;
+    }
+    if (i == 1) { snprintf(b,n,"%s",g_set.hide_mixer ? "HIDDEN" : "SHOWN"); return; }
+    const char *views[]={"OFF","SINGLE A + SINGLE B","DOUBLE + BROWSER / GRID"};
+    const char *mixers[]={"BOTH","SCREEN B","SCREEN A","NONE"};
+    if (i == 2 || i == 3) { snprintf(b,n,"%s",i==2?views[g_set.dual]:mixers[g_set.placement]); return; }
+    if (i == 8) { snprintf(b, n, "%s", SKIN_NAMES[g_set.skin]); return; }
+    if (i == 9) { snprintf(b, n, "%s", ui_palette_name(g_set.skin, g_set.palette)); return; }
+    if (i == 10) { snprintf(b, n, "%s", ui_wave_name(g_set.wave)); return; }
+    if (i == 11) { snprintf(b, n, "%s", BACKDROP_NAMES[g_set.backdrop]); return; }
+    if (i == 12) {                     /* with what it does on this screen */
+        int pct = screen_text_pct(g_set.text_size);
+        if (!g_set.text_size) snprintf(b, n, "%s", TEXT_SIZE_NAMES[0]);
+        else if (pct > 100) snprintf(b, n, "%s  (+%d %%)", TEXT_SIZE_NAMES[g_set.text_size], pct - 100);
+        else snprintf(b, n, "%s  (bigger browser rows)", TEXT_SIZE_NAMES[g_set.text_size]);
+        return;
+    }
+    if (i == 13) { snprintf(b, n, "%s", g_set.lay_mirror ? "MIRRORED" : "SAME AS DECK A"); return; }
+    i -= 4;
     int v = i == 0 ? g_set.lay_stem_faders : i == 1 ? g_set.lay_eq : i == 2 ? g_set.lay_hints : g_set.lay_lanes;
     snprintf(b, n, "%s", v ? "SHOWN" : "HIDDEN");
 }
 void layout_row_change(int i, int dir) {
-    (void)dir;
+    if (!i) {
+        Deck *b = &g_eng.deck[1];
+        if (!layout_single_deck() && (b->playing || b->cue_preview || b->play_wait)) {
+            ui_toast("Stop deck B before switching"); return;
+        }
+        link_stop(); dvs_stop();
+        g_set.dual=0;
+        if (!layout_single_deck()) deck_load(b, NULL);
+        engine_lock();
+        /* User-facing order: SINGLE, DOUBLE, SINGLE MULTI, HOST, DOUBLE MULTI. */
+        static const int modes[] = { 1, 0, 2, 3, 4 };
+        int at = 0; while (at < 5 && modes[at] != g_set.single) at++;
+        at = (at + (dir > 0 ? 1 : 4)) % 5;
+        g_set.single = modes[at];
+        if (g_set.single<2) {
+            /* Leaving a controller layout must also restore local sound. */
+            g_set.sharing=0;
+        }
+        if (g_set.single == 3 || g_set.single == 4) {
+            /* Host mode is also the Share Library topology. Keep an explicitly
+             * chosen Sync role; infer only when this is a fresh configuration. */
+            configure_host_layout();
+        }
+        g_eng.deck[0].sync = g_eng.deck[1].sync = 0;
+        g_eng.deck[0].pll = g_eng.deck[1].pll = 1;
+        g_eng.pfl[1] = 0;
+        engine_unlock();
+        g_ui.mix_sel = g_ui.hot_open = g_ui.mixer_open = g_ui.mixmode = 0;
+        return;
+    }
+    if (i == 1) { g_set.hide_mixer ^= 1; g_ui.mixer_open = 0; return; }
+    if (i==2) {
+        if (layout_single_deck()) { ui_toast("Select a double-deck mode to enable both decks"); return; }
+        g_set.dual=(g_set.dual+dir+3)%3;
+        g_ui.mixer_open=g_ui.hot_open=0;
+        return;
+    }
+    if (i==3) { g_set.placement=(g_set.placement+dir+4)%4; return; }
+    if (i == 8) { int to=(g_set.skin+dir+NSKINS)%NSKINS; g_set.palette=ui_palette_follow(g_set.skin,g_set.palette,to); g_set.skin=to; ui_apply_look(); return; }
+    if (i == 9) { int np=ui_palette_count(g_set.skin); g_set.palette=(g_set.palette+dir+np)%np; ui_apply_look(); return; }
+    if (i == 10) { g_set.wave=(g_set.wave+dir+NWAVESETS)%NWAVESETS; ui_apply_look(); return; }
+    if (i == 11) { g_set.backdrop=(g_set.backdrop+dir+NBACKDROPS)%NBACKDROPS; ui_apply_look(); return; }
+    if (i == 12) { g_set.text_size = (g_set.text_size + dir + 3) % 3; g_ui.relayout = 1; return; }
+    if (i == 13) { g_set.lay_mirror ^= 1; return; }
+    i -= 4;
     int *v = i == 0 ? &g_set.lay_stem_faders : i == 1 ? &g_set.lay_eq : i == 2 ? &g_set.lay_hints : &g_set.lay_lanes;
     *v = !*v;
 }

@@ -17,7 +17,7 @@ find_package(SDL2 REQUIRED)
 
 get_filename_component(OD2_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(VITA_TITLEID "OD2D40001" CACHE STRING "PS Vita title ID")
-set(VITA_VERSION "01.20")
+set(VITA_VERSION "01.57")
 set(VITA_APP_NAME "decks4all")
 
 set(OD2_SOURCES
@@ -36,7 +36,24 @@ set(OD2_SOURCES
   "${OD2_ROOT}/src/plat.c"
   "${OD2_ROOT}/src/key.c"
   "${OD2_ROOT}/src/stems.c"
+  "${OD2_ROOT}/src/cover.c"
+  "${OD2_ROOT}/src/link.c"
+  "${OD2_ROOT}/src/dvs.c"
+  "${OD2_ROOT}/src/rekordbox.c"
+  "${OD2_ROOT}/src/playlist.c"
+  "${OD2_ROOT}/src/cuering.c"
+  "${OD2_ROOT}/src/m4a.c"
+  "${OD2_ROOT}/third_party/yxml/yxml.c"
+  "${OD2_ROOT}/third_party/xwax/lut.c"
+  "${OD2_ROOT}/third_party/xwax/timecoder.c"
+  "${OD2_ROOT}/third_party/alac/alac_dec.c"
+  "${OD2_ROOT}/third_party/alac/ag_dec.c"
+  "${OD2_ROOT}/third_party/alac/dp_dec.c"
+  "${OD2_ROOT}/third_party/alac/matrix_dec.c"
+  "${OD2_ROOT}/third_party/alac/ALACBitUtilities.c"
 )
+file(GLOB OD2_FAAD_SOURCES "${OD2_ROOT}/third_party/faad2/libfaad/*.c")
+list(APPEND OD2_SOURCES ${OD2_FAAD_SOURCES})
 
 add_executable(decks4all ${OD2_SOURCES})
 target_include_directories(decks4all PRIVATE "${OD2_ROOT}/src")
