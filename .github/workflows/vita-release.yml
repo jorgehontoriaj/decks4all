@@ -22,7 +22,7 @@ jobs:
       - name: Install build tools and SDL2 for Vita
         run: |
           apt-get update && apt-get install -y cmake make git python3 zip
-          vdpm SDL2
+          vdpm sdl2
 
       - name: Work out version
         id: ver

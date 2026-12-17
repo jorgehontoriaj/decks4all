@@ -40,7 +40,7 @@ and sets the music and data folders.
 
 ## PS Vita homebrew (VitaSDK)
 
-Install VitaSDK and its SDL2 port (`vdpm install SDL2`) on a Linux build
+Install VitaSDK and its SDL2 port (`vdpm sdl2`) on a Linux build
 machine, then build the VPK:
 
     export VITASDK=/usr/local/vitasdk
