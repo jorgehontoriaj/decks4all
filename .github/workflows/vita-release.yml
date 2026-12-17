@@ -42,20 +42,26 @@ jobs:
           cmake --build build/vita -j"$(nproc)"
           cp build/vita/decks4all.vpk "decks4all-${{ steps.ver.outputs.version }}-Vita.vpk"
 
-      - name: Package source archive
+      - name: Package release files
         if: github.ref_type == 'tag'
-        run: git archive --format=zip --prefix=decks4all-vita/ -o "decks4all-${{ steps.ver.outputs.version }}-Vita-source.zip" HEAD
+        run: |
+          mkdir -p dist
+          cp "decks4all-${{ steps.ver.outputs.version }}-Vita.vpk" dist/
+          git archive --format=zip --prefix=decks4all-vita/ -o "dist/decks4all-${{ steps.ver.outputs.version }}-Vita-source.zip" HEAD
+          (cd dist && sha256sum * > SHA256SUMS)
+          NOTES="docs/releases/${GITHUB_REF_NAME}.md"      # notes written for this version, if any
+          [ -f "$NOTES" ] || { echo "Instalacion: docs/BUILDING.md (VitaShell). Cambios: docs/CHANGELOG.md." > release-notes.md; NOTES=release-notes.md; }
+          echo "NOTES=$NOTES" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
           name: decks4all-vita-vpk
           path: decks4all-*-Vita.vpk
 
-      - name: Create GitHub release
+      - name: Create or update the GitHub release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
-          files: |
-            decks4all-*-Vita.vpk
-            decks4all-*-Vita-source.zip
+          name: decks4all ${{ steps.ver.outputs.version }} (PS Vita)
+          body_path: ${{ env.NOTES }}
+          files: dist/*
