@@ -60,10 +60,36 @@ jobs:
           name: decks4all-vita-vpk
           path: decks4all-*-Vita.vpk
 
-      - name: Create or update the GitHub release
+      - name: Keep release files and notes for the release job
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+        uses: actions/upload-artifact@v4
         with:
-          name: decks4all ${{ steps.ver.outputs.version }} (PS Vita)
-          body_path: ${{ env.NOTES }}
-          files: dist/*
+          name: release-files
+          path: |
+            dist/*
+            ${{ env.NOTES }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: vpk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: out
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          NOTES=$(find out -name "${GITHUB_REF_NAME}.md" -o -name release-notes.md | head -1)
+          # a release made by hand for this tag keeps its notes: the files are replaced with these builds
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" out/dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" out/dist/* --verify-tag \
+              --title "decks4all $VER (PS Vita)" --notes-file "$NOTES"
+          fi
