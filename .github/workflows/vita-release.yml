@@ -1,0 +1,61 @@
+name: PS Vita build & release
+
+on:
+  push:
+    branches: [main, vita-port-1.5.7]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vpk:
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    env:
+      VITASDK: /usr/local/vitasdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools and SDL2 for Vita
+        run: |
+          apt-get update && apt-get install -y cmake make git python3 zip
+          vdpm SDL2
+
+      - name: Work out version
+        id: ver
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}"; else V="$(sed -n 's/^VERSION = //p' Makefile)"; fi
+          MAJ=$(echo "$V" | cut -d. -f1); MIN=$(echo "$V" | cut -d. -f2); PAT=$(echo "$V" | cut -d. -f3)
+          # Vita version is MM.mm: minor and patch digits packed, e.g. 1.5.7 -> 01.57
+          VV=$(printf '%02d.%d%d' "$MAJ" "${MIN:-0}" "${PAT:-0}")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "vita=$VV" >> "$GITHUB_OUTPUT"
+
+      - name: Build VPK
+        run: |
+          cmake -S platform/vita -B build/vita \
+            -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" \
+            -DVITASDK="$VITASDK" -DVITA_VERSION="${{ steps.ver.outputs.vita }}"
+          cmake --build build/vita -j"$(nproc)"
+          cp build/vita/decks4all.vpk "decks4all-${{ steps.ver.outputs.version }}-Vita.vpk"
+
+      - name: Package source archive
+        if: github.ref_type == 'tag'
+        run: git archive --format=zip --prefix=decks4all-vita/ -o "decks4all-${{ steps.ver.outputs.version }}-Vita-source.zip" HEAD
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: decks4all-vita-vpk
+          path: decks4all-*-Vita.vpk
+
+      - name: Create GitHub release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            decks4all-*-Vita.vpk
+            decks4all-*-Vita-source.zip

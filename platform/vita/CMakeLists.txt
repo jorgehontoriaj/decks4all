@@ -17,7 +17,7 @@ find_package(SDL2 REQUIRED)
 
 get_filename_component(OD2_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(VITA_TITLEID "OD2D40001" CACHE STRING "PS Vita title ID")
-set(VITA_VERSION "01.57")
+set(VITA_VERSION "01.57" CACHE STRING "PS Vita app version (MM.mm)")
 set(VITA_APP_NAME "decks4all")
 
 set(OD2_SOURCES

@@ -177,3 +177,12 @@ The fonts are embedded in `src/fonts.c`, generated from `assets/` with
 6. Run `./release.sh verify 1.5.7`. It downloads both source packages,
    builds them and compares them with a fresh tag clone. The script leaves
    its temporary directory available for inspection.
+
+### Automatic releases (GitHub Actions)
+
+`.github/workflows/vita-release.yml` builds the Vita VPK in the `vitasdk/vitasdk`
+container on every push and pull request (the VPK is kept as a workflow
+artifact). Pushing a tag such as `v1.5.7` also creates a GitHub release with the
+VPK and a source ZIP attached:
+
+    git tag v1.5.7 && git push fork v1.5.7
