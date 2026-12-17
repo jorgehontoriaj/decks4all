@@ -1,6 +1,6 @@
 # decks4all 1.5.7
 
-> **PS Vita port:** the Vita port in this fork was created by one of the creators of [djmirror.com](https://djmirror.com). It is based on decks4all by Kim Schultz.
+> **PS Vita port:** the Vita port in this fork was created by one of the creators of [djmirror.com](https://djmirror.com). It is based on [decks4all by kimschultzdev](https://github.com/kimschultzdev/decks4all).
 
 Use 1.5.7 on the host and controllers for the shared five-tab browser,
 remote waveform seeking and jog controls. See the [multiplayer setup](platform/ios/README.md#connect-to-a-mac-host).
