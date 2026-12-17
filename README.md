@@ -1,133 +1,116 @@
-# decks4all 1.5.7
+# decks4all para PS Vita
 
-> **PS Vita port:** the Vita port in this fork was created by one of the creators of [djmirror.com](https://djmirror.com). It is based on [decks4all by kimschultzdev](https://github.com/kimschultzdev/decks4all).
+[![PS Vita build & release](https://github.com/jorgehontoriaj/decks4all/actions/workflows/vita-release.yml/badge.svg)](https://github.com/jorgehontoriaj/decks4all/actions/workflows/vita-release.yml)
+[![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue.svg)](LICENSE)
+[![Base: decks4all 1.5.7](https://img.shields.io/badge/base-decks4all%201.5.7-orange.svg)](https://github.com/kimschultzdev/decks4all)
 
-Use 1.5.7 on the host and controllers for the shared five-tab browser,
-remote waveform seeking and jog controls. See the [multiplayer setup](platform/ios/README.md#connect-to-a-mac-host).
+Port a la **PS Vita** de **decks4all**, un reproductor DJ de una o dos cubiertas escrito en C11 sobre SDL2. Corre como
+homebrew nativo (no es un emulador): análisis de BPM, rejilla de compases, sincronía, bucles, hotcues, efectos, EQ,
+stems y navegador de biblioteca, controlados con los botones de la consola, el panel táctil trasero o un controlador MIDI
+por Wi-Fi.
 
-A single- or double-deck DJ player written in C11 on SDL2.
+> **English summary.** decks4all runs natively on a PS Vita (homebrew, HENkaku/Ensō): two decks with BPM analysis,
+> beat grids, sync, loops, hot cues, FX, EQ and stems. The rear touchpad acts as L2/R2/L3/R3, and a USB-MIDI controller
+> can drive it through a small UDP bridge over Wi-Fi. This fork tracks upstream
+> [kimschultzdev/decks4all](https://github.com/kimschultzdev/decks4all) (currently 1.5.7) and adds the Vita platform layer.
+> Ported to the PS Vita by one of the creators of [DjMirror](https://djmirror.com).
 
-See [setup and controls](port/decks4all/CONTROLS.md) for two-player
-WiFi control/library sync, beat master handoff, reference waveform, DVS and XML import.
-[release notes](docs/CHANGELOG.md) and the [goal status audit](docs/GOAL_STATUS.md)
-include compatibility and test limits.
-Use a trusted private LAN. Control and library metadata are unencrypted; audio always stays local.
-Build Android on Apple Silicon with `make android-tools` followed by
-`make android`. Both ABIs use the same engine and SDL2. See
-[Android packaging](platform/android/README.md).
+Portado a la PS Vita por uno de los creadores de [DjMirror](https://djmirror.com).
 
-For the iPhone developer build, run `make ios-project` on a Mac and follow
-the [iPhone setup and touch controls](platform/ios/README.md).
+![decks4all](assets/decks4all-splash.png)
 
-- Made for 720x720 (should adapt to others) Linux handhelds and tuned on the Anbernic R36 Ultra
-  (RK3326, 4x Cortex-A35, Mali-G31, ROCKNIX). Packaged for PortMaster.
-- Also runs on Windows, macOS and Linux desktops.
+## Qué incluye
 
-The PortMaster build uses Cortex-A35 `-O3` scheduling and omits the frame
-pointer. Desktop and Android builds retain the portable `-O2` profile.
+| Área | Detalle |
+| --- | --- |
+| Cubiertas | Dos cubiertas con MP3, FLAC, WAV, AIFF y M4A (AAC y Apple Lossless) |
+| Análisis | BPM de 60 a 260, rejilla de compases, cue automático, tonalidad (Camelot) y volumen; el resultado se guarda en caché |
+| Sincronía | SYNC con bucle de fase, key lock con WSOLA, cue, bucles y saltos cuantizados |
+| Mezcla | EQ aislador de 3 bandas, FX de stick (filtros, eco, roll, reverb, gate, crush, flanger, ruido), crossfader con 5 curvas |
+| Hotcues | 8 por cubierta |
+| Stems | Pistas separadas en ordenador (voz, batería, bajo, otros) |
+| Biblioteca | Navegador de carpetas con orden por nombre, artista, BPM, tonalidad o duración |
+| Mapeo | Tres capas de botones y MIDI learn |
 
-Created by **Kim Schultz** · @kimschultz.jpg · kimschultz.com.br
+Todas las funciones y su detalle: [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
 
-## Contact & bug reports
-decks4all is made by **Kim Schultz** · Instagram [@kimschultz.jpg](https://instagram.com/kimschultz.jpg) · [kimschultz.com.br](https://kimschultz.com.br)
+## Lo propio de la Vita
 
-Found a bug, or something that doesn't feel right? I'd really love to hear
-about it. Please send me a message on Instagram,
-**[@kimschultz.jpg](https://instagram.com/kimschultz.jpg)**. It helps a lot if
-you tell me:
+| Función | Cómo funciona |
+| --- | --- |
+| **Botones** | O, X, △ y □ se corresponden con A, B, X e Y del programa; las capas se activan manteniendo SELECT o START |
+| **Panel táctil trasero** | Los cuatro cuadrantes hacen de **L2 / R2 / L3 / R3** |
+| **MIDI por Wi-Fi** | Un *bridge* reenvía un controlador USB-MIDI por UDP al puerto 24680 de la Vita ([guía](docs/BUILDING.md), [ESP32](docs/ESP32_MIDI_BRIDGE.md)) |
+| **Rendimiento** | CPU a 444 MHz, GPU a 222 MHz |
+| **Datos y log** | `ux0:data/decks4all/`, con `log.txt` |
 
-- which device or computer you're on (and the screen size, if it's a handheld),
-- what you were doing when it happened,
-- and, if you can, the `log.txt` file:
-  - handhelds: `roms/ports/decks4all/log.txt`
-  - Windows: `%APPDATA%\decks4all\log.txt`
-  - macOS: `~/Library/Application Support/decks4all/log.txt`
-  - Linux: `~/.local/share/decks4all/log.txt`
+## Instalación rápida
 
-Ideas and feature wishes are welcome too. Thank you for playing with it!
+1. Necesitas una Vita con HENkaku o Ensō y VitaShell.
+2. Descarga `decks4all-<versión>-Vita.vpk` de [Releases](../../releases) e instálalo con VitaShell.
+3. Copia tu música a la Vita y abre **decks4all**.
+4. Para un controlador MIDI, ejecuta el bridge en un PC o una Raspberry Pi en la misma red:
 
-## What it does
-- **Decks and analysis:**
-  - Two decks playing MP3, FLAC, WAV, AIFF and M4A (AAC and Apple Lossless).
-  - Each track is analysed once (BPM from 60 to 260, beat grid, auto cue, key, loudness) and the result is cached.
-  - Scrolling 3-band waveforms are drawn at each deck's tempo, so synced beats line up across the screen.
-  - Each deck also shows an overview of the whole track.
-- **Sync and tempo:**
-  - SYNC uses a phase-locked loop.
-  - Key lock uses a WSOLA time-stretch, with NEON on ARM.
-  - Cue, loops and beat jumps are quantized; PLAY can be quantized too (optional).
-- **CDJ controls:** CDJ-style CUE, loops (x2 / ÷2), beat jump, and pitch ranges ±6 / ±10 / ±16 / WIDE.
-- **Stick FX**, set per deck and per direction:
-  - low-pass and high-pass (both go all the way to silence)
-  - beat-synced echo and roll
-  - reverb, gate, crush, flanger, noise
-- **3-band isolator EQ per deck**, for DJ controllers:
-  - Linkwitz-Riley crossovers at 250 Hz and 2.5 kHz
-  - full kill, up to +6 dB, no clicks
-  - it isn't on the gamepad by default; map it to buttons or MIDI
-- **Stems:** tracks split on a computer (Demucs, UVR, Logic ...) play as vocals, drums, bass and other; mute them with START held or ride them with MIDI faders. Stem lanes in the waveform, stem faders on the mixer; stems are lined up with the track automatically. Built to fit in 1 GB of RAM.
-- **Auto-gain:** every track is levelled to a loudness target (-14 LUFS by default) from its loudest parts; manual GAIN per deck (remembered per track) and a master gain, both also automatic; everything in Settings > Gain & loudness.
-- **Keys:** detected key shown as Camelot and note name (8A · A min).
-- **Mixer:** mixer mode to ride both decks' EQ and faders on the sticks (Double Deck); HPF lock, FX lock and backspin (stick + SELECT), five crossfader curves; three skins (REGULAR, DESKTOP 95, FRUTIGER AERO) with 17 colour palettes and 8 waveform colour sets, chosen separately.
-- **Beat grid editor** for each track: bar count, offset, BPM, metronome and a drift check.
-- **Folder browser:** browse the whole storage (other SD cards, USB sticks, any disk); sort by name, artist, BPM, key, length or not-played; tracks played in this set are ticked; damaged files are marked red; BPM range per folder.
-- **Button & MIDI mapping:** three pad layers (plain, hold SELECT, hold START), a fourth on handhelds with an FN key (hold FN), and MIDI learn. MIDI works on Linux, Windows and macOS; Vita receives MIDI over Wi-Fi from an external bridge.
-- **Audio routing:**
-  - stereo, split cue, a 4-channel interface, or two devices
-  - per-deck headphone cue, and the headphones play the master while no cue is on (optional)
-  - two devices: the headphones keep a short, constant delay (about 19 ms on the R36 Ultra with a USB DAC), and Master / headphone sync lines the two outputs up
-  - devices can be plugged in and out while playing
-- **Any screen size:** 720x720 is the reference, and other screens get the same layout fitted to them. Settings > Layout hides the hint lines, EQ bars or stem faders for more waveform room.
-- **Dual-screen desktop workspace:** use Settings > Layout > Double screen to choose twin decks or a deck with browser/grid editor. The dual-screen options keep the mixer placement configurable on either display.
-- **Light on the handheld:**
-  - idle and deep-idle frame throttling
-  - batched text rendering and cached waveform textures
-  - streaming decode, so playback starts right away
+```sh
+python platform/midi-bridge/midi_bridge.py --target <IP-de-la-Vita> --monitor
+```
 
-## Get it running
-The [release archive](https://github.com/kimschultzdev/decks4all/releases) contains published versions. For a local 1.5.7 build, use the matching files in the release folder.
+Cada release incluye `SHA256SUMS` para comprobar el archivo.
 
-| Platform | Package | How to start |
-|---|---|---|
-| Handheld | PortMaster ZIP | Extract into `roms/ports/` |
-| PS Vita | `build/vita/decks4all.vpk` | Build with VitaSDK (`make vita`); install with VitaShell |
-| Mac | macOS universal, arm64 or x86_64 ZIP | Open decks4all.app. The universal app supports Intel and Apple Silicon on macOS 11 or later. Builds are ad hoc signed and unnotarized. |
-| Windows x64 | Windows ZIP | Extract and run decks4all.exe |
-| Linux x86_64 | Linux tar.gz | Extract and run decks4all.sh with SDL2 installed |
-| Android | Debug APK | Install on arm64-v8a or x86_64 |
-| iPhone | Development build | Use a provisioned device or [sign in Xcode](platform/ios/README.md) |
-| Source | Source ZIP or tar.gz | See [build instructions](docs/BUILDING.md) |
+## Compilar
 
-On EmuELEC-based firmware (the stock system of the R36 Ultra X, for one) the
-Ports menu lists launchers from their own folder: keep the `decks4all` folder
-in `roms/ports/` and put `decks4all.sh` in `roms/ports_scripts/`.
+En Linux (Debian/Ubuntu) con [VitaSDK](https://vitasdk.org) y su SDL2:
 
-How to play: [`port/decks4all/CONTROLS.md`](port/decks4all/CONTROLS.md).
+```sh
+export VITASDK=/usr/local/vitasdk
+vdpm sdl2                  # SDL2 para Vita (una vez)
+make vita                  # -> build/vita/decks4all.vpk
+```
 
-## For developers
-| Document | What it covers |
-|--|--|
-| [`docs/BUILDING.md`](docs/BUILDING.md) | every platform's build, step by step |
-| [`docs/ESP32_MIDI_BRIDGE.md`](docs/ESP32_MIDI_BRIDGE.md) | ESP32-S3 USB-MIDI bridge design, hardware requirements and validation plan |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | source map, threads, audio path, screen layout, platform layer, how to add actions / settings / skins / FX, testing |
-| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | what changed |
-| [`docs/GOAL_STATUS.md`](docs/GOAL_STATUS.md) | implementation audit and remaining hardware validation |
-| [`THIRD_PARTY.md`](THIRD_PARTY.md) | libraries, fonts and their licences |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | reporting bugs, sending changes |
+El resto de plataformas (PortMaster, Windows, macOS, Linux) se compilan como en el proyecto original; ver
+[docs/BUILDING.md](docs/BUILDING.md).
 
-Quick start:
+## Releases automáticas
 
-    sudo apt install build-essential libsdl2-dev
-    make host && ./build/decks4all.host ~/Music
+El flujo [`vita-release.yml`](.github/workflows/vita-release.yml) compila el VPK en cada push y pull request. Al subir un tag
+se publica una release con el `.vpk`, el código fuente y `SHA256SUMS`; las notas salen de `docs/releases/<tag>.md`:
 
-## Licence
-decks4all is free software: you can redistribute it and/or modify it under
-the terms of the **GNU General Public License version 3** (or any later
-version) as published by the Free Software Foundation. See [`LICENSE`](LICENSE).
-It comes with no warranty.
+```sh
+git tag v1.5.7 && git push fork v1.5.7
+```
 
-Copyright (C) 2026 Kim Schultz · [@kimschultz.jpg](https://instagram.com/kimschultz.jpg) · [kimschultz.com.br](https://kimschultz.com.br)
+## Documentación
 
-The third-party parts keep their own licences (all compatible with the GPL);
-they are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md) and in the app under
-Settings > Credits.
+| Documento | Contenido |
+| --- | --- |
+| [docs/VITA_PORT.html](docs/VITA_PORT.html) | Resumen gráfico del port: controles, MIDI y estado |
+| [docs/BUILDING.md](docs/BUILDING.md) | Compilación en todas las plataformas y releases automáticas |
+| [docs/ESP32_MIDI_BRIDGE.md](docs/ESP32_MIDI_BRIDGE.md) | Bridge MIDI con un ESP32 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Cómo está hecho el programa y la capa de plataforma |
+| [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md) | README del proyecto original, con todas las funciones |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Cambios por versión |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Cómo colaborar |
+
+## Estructura del repositorio
+
+```
+src/              el programa: motor de audio, interfaz, biblioteca, mapeo, capa de plataforma (plat.c)
+platform/vita/    CMake, icono y datos de la Vita
+platform/midi-bridge/   bridge USB-MIDI a UDP para la Vita
+platform/         el resto de plataformas (Android, iOS, Windows, macOS, Linux)
+third_party/      librerías incluidas (faad2, ALAC, xwax, yxml, stb, dr_libs)
+docs/             documentación
+.github/workflows/  compilación y releases automáticas
+```
+
+## Estado
+
+Fusionado con decks4all **1.5.7**. La integración con la Vita compila y enlaza en CI; falta comprobar en una consola real
+el comportamiento del panel táctil trasero, el MIDI por Wi-Fi y las funciones de red de la versión 1.5.7.
+Si encuentras un fallo, adjunta `ux0:data/decks4all/log.txt` en un [issue](../../issues).
+
+## Créditos y licencias
+
+- **decks4all** es obra de [kimschultzdev](https://github.com/kimschultzdev/decks4all); este repositorio es un fork con la capa de PS Vita.
+- Port a la PS Vita por uno de los creadores de [DjMirror](https://djmirror.com).
+- Licencia **GPL-3.0** ([LICENSE](LICENSE)). Las librerías de terceros conservan las suyas: ver [THIRD_PARTY.md](THIRD_PARTY.md).
