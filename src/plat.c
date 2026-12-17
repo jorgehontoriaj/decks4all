@@ -472,6 +472,11 @@ void plat_midi_close(void) {
     g_mfd = -1;
 }
 
+/* MIDI clock out: the Wi-Fi bridge is input only, so the Vita has no MIDI output */
+int  plat_midi_out_open(char *name, size_t n) { (void)name; (void)n; return 0; }
+int  plat_midi_out_write(const uint8_t *buf, int len) { (void)buf; (void)len; return -1; }
+void plat_midi_out_close(void) {}
+
 #elif defined(__linux__)
 /* ---- MIDI: Linux (ALSA raw-MIDI device files, no libraries needed) --------------- */
 static int g_mfd = -1;
